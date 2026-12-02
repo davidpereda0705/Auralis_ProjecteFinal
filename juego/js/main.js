@@ -404,7 +404,8 @@ function loop(now) {
   requestAnimationFrame(loop);
   $('#loading').classList.add('hidden');
   const qs = new URLSearchParams(location.search);
-  if (qs.has('versus')) { $('#title').classList.add('hidden'); await versusMode(); titleScreen(); return; }
+  // Al acabar (o cancelar) el modo 2 jugadores se vuelve al menú principal, no al título del juego
+  if (qs.has('versus')) { $('#title').classList.add('hidden'); await versusMode(); location.href = '../index.html'; return; }
   if (qs.has('nueva')) { await newGameFlow(); return; }
   if (qs.has('continuar') && loadSave()) { $('#title').classList.add('hidden'); await startGame(Object.assign(NEWGAME(), loadSave()), false); return; }
   titleScreen();

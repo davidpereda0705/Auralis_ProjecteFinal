@@ -110,13 +110,13 @@ document.addEventListener('DOMContentLoaded', () => {
     // Botón de saltar
     btnSkip.addEventListener('click', (e) => {
         e.stopPropagation(); // Evitar que el clic afecte a la caja de texto
-        window.location.href = 'juego/index.html';
+        window.location.href = 'juego/index.html?nueva=1';
     });
 
     // Botón de continuar (al final)
     btnContinue.addEventListener('click', (e) => {
         e.stopPropagation();
-        window.location.href = 'juego/index.html';
+        window.location.href = 'juego/index.html?nueva=1';
     });
 
     // Iniciar la primera línea

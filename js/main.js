@@ -70,7 +70,9 @@ document.addEventListener('DOMContentLoaded', () => {
     if (menuItems.length > 0) {
         // --- COMPROBAR PARTIDA GUARDADA ---
         const btnContinuar = document.getElementById('menu-continuar');
-        const partidaGuardada = localStorage.getItem('auralis_elegido_nombre');
+        // Misma clave que usa el juego (juego/js/main.js -> SAVE_KEY)
+        const SAVE_KEY = 'auralis_save_v1';
+        const partidaGuardada = localStorage.getItem(SAVE_KEY);
 
         if (btnContinuar && !partidaGuardada) {
             // Si no hay partida, lo deshabilitamos visualmente
@@ -96,7 +98,7 @@ document.addEventListener('DOMContentLoaded', () => {
         
         function activateItem(item) {
             // Si es el botón de continuar y no hay partida, no hace nada
-            if (item.dataset.action === 'continuar' && !localStorage.getItem('auralis_elegido_nombre')) {
+            if (item.dataset.action === 'continuar' && !localStorage.getItem(SAVE_KEY)) {
                 return;
             }
 
@@ -112,17 +114,16 @@ document.addEventListener('DOMContentLoaded', () => {
                 
                 // Si es "Nueva Partida", pedimos confirmación si hay datos
                 if (action === 'nueva-partida') {
-                    if (localStorage.getItem('auralis_elegido_nombre')) {
-                        const confirmar = confirm("¿Seguro que quieres empezar una nueva partida? Perderás tu Auralis actual.");
+                    if (localStorage.getItem(SAVE_KEY)) {
+                        const confirmar = confirm("¿Seguro que quieres empezar una nueva partida? Perderás tu partida actual.");
                         if (!confirmar) return; // Si dice que no, no hace nada
                     }
-                    localStorage.removeItem('auralis_elegido_nombre');
-                    localStorage.removeItem('auralis_elegido_id');
+                    localStorage.removeItem(SAVE_KEY);
                     window.location.href = 'historia-intro.html';
-                } 
-                // Si es "Continuar", vamos directos al juego
+                }
+                // Si es "Continuar", vamos directos al juego (sin pasar por su menú de título)
                 else if (action === 'continuar') {
-                    window.location.href = 'juego/index.html';
+                    window.location.href = 'juego/index.html?continuar=1';
                 }
                 // Si es un enlace normal (Auralis, Historia, etc)
                 else if (target && target !== '#') {
