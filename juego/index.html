@@ -1,0 +1,57 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no">
+<title>Auralis: El Despertar</title>
+<meta name="description" content="Videojuego web 3D de combates por turnos. Domina los seis elementos y derrota al Maestro del Domo.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Press+Start+2P&family=Pixelify+Sans:wght@400;600;700&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="css/style.css">
+</head>
+<body>
+<canvas id="c"></canvas>
+<div id="ui">
+  <div id="hint" class="hidden"><b>WASD/↑↓←→</b> mover · <b>Z</b> acción · <b>X</b> volver · <b>ENTER</b> menú · <b>SHIFT</b> correr</div>
+
+  <div id="hudFoe" class="hud hidden"><div class="hn"><span class="nm"></span><span class="lv"></span></div><div class="tys"></div><div class="hpw"><b>PS</b><div class="hpb"><i></i></div></div></div>
+  <div id="hudMe" class="hud hidden"><div class="hn"><span class="nm"></span><span class="lv"></span></div><div class="tys"></div><div class="hpw"><b>PS</b><div class="hpb"><i></i></div></div><div class="hpn"></div><div class="xpb"><i></i></div></div>
+  <div id="mvinfo" class="hidden"></div>
+
+  <div id="flash"></div>
+  <div id="wipe"></div>
+  <div id="fade"></div>
+
+  <div id="title" class="hidden">
+    <div class="logo"><div class="l1">AURALIS</div><div class="l2">EL DESPERTAR</div></div>
+    <div class="t-mons"></div>
+  </div>
+
+  <div id="story" class="hidden"></div>
+  <div id="area"></div>
+  <div id="toast"></div>
+  <div id="money" class="hidden"></div>
+  <div id="dialog" class="hidden"><div id="dname" class="hidden"></div><div id="dtext"></div><div id="dnext">▼</div></div>
+  <div id="menus"></div>
+
+  <div id="touch" class="hidden">
+    <div class="dpad"><b data-k="up" style="left:56px;top:0">▲</b><b data-k="left" style="left:4px;top:52px">◀</b><b data-k="right" style="left:108px;top:52px">▶</b><b data-k="down" style="left:56px;top:104px">▼</b></div>
+    <div class="abtn"><b data-k="b" class="kb">B</b><b data-k="a" class="ka">A</b><b data-k="start" class="ks">☰</b><b data-k="run" class="kr">»</b></div>
+  </div>
+
+  <div id="loading"><div class="ld-logo">AURALIS</div><div id="loadtxt">Cargando...</div><div class="ld-bar"><i></i></div></div>
+  <div id="bye" class="hidden"><div><h1>¡HASTA PRONTO, VIAJERO!</h1><p>Puedes cerrar esta pestaña.<br>Pulsa cualquier tecla para volver al título.</p></div></div>
+</div>
+
+<script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+<script src="js/sprites.js"></script>
+<script src="js/data.js"></script>
+<script src="js/engine.js"></script>
+<script src="js/audio.js"></script>
+<script src="js/ui.js"></script>
+<script src="js/maps.js"></script>
+<script src="js/world.js"></script>
+<script src="js/battle.js"></script>
+<script src="js/main.js"></script>
+</body>
+</html>

@@ -122,7 +122,7 @@ document.addEventListener('DOMContentLoaded', () => {
                 } 
                 // Si es "Continuar", vamos directos al juego
                 else if (action === 'continuar') {
-                    window.location.href = 'juego.html';
+                    window.location.href = 'juego/index.html';
                 }
                 // Si es un enlace normal (Auralis, Historia, etc)
                 else if (target && target !== '#') {

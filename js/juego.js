@@ -412,6 +412,7 @@ document.addEventListener('DOMContentLoaded', () => {
     let indiceDialogo = 0;
     let dialogoAbierto = false;
     let cooldownPuerta = false;
+    let bloqueoMensaje = false; // mensaje temporal en pantalla: sin moverse ni interactuar
 
     function estaCercaDelMaestro() {
         const dx = jugador.position.x - maestro.position.x;
@@ -419,7 +420,10 @@ document.addEventListener('DOMContentLoaded', () => {
         return Math.sqrt(dx*dx + dz*dz) < 1.8;
     }
 
-    function abrirDialogo() {
+    let lineasDialogo = MAESTRO_DIALOGO;
+
+    function abrirDialogo(lineas) {
+        lineasDialogo = lineas || MAESTRO_DIALOGO;
         dialogoAbierto = true;
         indiceDialogo = 0;
         mostrarLinea();
@@ -429,12 +433,12 @@ document.addEventListener('DOMContentLoaded', () => {
     function mostrarLinea() {
         const caja = document.getElementById('caja-dialogo');
         caja.classList.remove('hidden');
-        caja.querySelector('.texto-dialogo').innerText = MAESTRO_DIALOGO[indiceDialogo];
+        caja.querySelector('.texto-dialogo').innerText = lineasDialogo[indiceDialogo];
     }
 
     function avanzarDialogo() {
         indiceDialogo++;
-        if (indiceDialogo >= MAESTRO_DIALOGO.length) {
+        if (indiceDialogo >= lineasDialogo.length) {
             document.getElementById('caja-dialogo').classList.add('hidden');
             dialogoAbierto = false;
             indiceDialogo = 0;
@@ -445,12 +449,47 @@ document.addEventListener('DOMContentLoaded', () => {
         }
     }
 
-    function estaEnPuertaLaboratorio() {
-        const puertaX = 6 + 1.5;
-        const puertaZ = 5.5;     
-        const dx = jugador.position.x - puertaX;
-        const dz = jugador.position.z - puertaZ;
-        return Math.sqrt(dx*dx + dz*dz) < 1.0;
+    // Devuelve el edificio cuya puerta (cara sur) está al alcance, o null
+    function edificioEnPuerta() {
+        for (const ed of EDIFICIOS_DATA) {
+            const dx = jugador.position.x - (ed.x + ed.ancho / 2);
+            const dz = jugador.position.z - (ed.y + ed.alto);
+            if (Math.sqrt(dx*dx + dz*dz) < 1.2) return ed;
+        }
+        return null;
+    }
+
+    // Punto exterior donde reaparece el jugador al salir de un edificio
+    function salidaDe(ed) {
+        return { x: ed.x + ed.ancho / 2, z: ed.y + ed.alto + 0.9 };
+    }
+
+    // Aviso flotante "[E] ..." cuando hay algo con lo que interactuar
+    const avisoE = document.createElement('div');
+    avisoE.style.cssText = "position:fixed;top:24px;left:50%;transform:translateX(-50%);" +
+        "background:#f8f8f0;color:#1c3a6e;border:4px solid #1c3a6e;border-radius:8px;" +
+        "padding:.6rem 1rem;font-family:'Press Start 2P',monospace;font-size:.6rem;" +
+        "z-index:50;display:none;box-shadow:0 4px 0 #0f2342;";
+    document.body.appendChild(avisoE);
+    let textoAviso = '';
+    function mostrarAviso(t) {
+        if (t === textoAviso) return;
+        textoAviso = t;
+        avisoE.textContent = t;
+        avisoE.style.display = t ? 'block' : 'none';
+    }
+
+    function textoInteraccion() {
+        if (juegoPausado || enCombate || dialogoAbierto || bloqueoMensaje) return '';
+        if (enInterior) {
+            if (obtenerAuraballCercana() !== -1) return '[E] ELEGIR ESTE AURALIS';
+            if (obtenerNpcInteriorCercano()) return '[E] HABLAR';
+            if (estaEnPuertaSalida()) return '[E] SALIR';
+            return '';
+        }
+        if (estaCercaDelMaestro()) return '[E] HABLAR';
+        const ed = edificioEnPuerta();
+        return ed ? `[E] ENTRAR · ${ed.nombre.toUpperCase()}` : '';
     }
 
     // ==========================================
@@ -507,7 +546,7 @@ document.addEventListener('DOMContentLoaded', () => {
     // ==========================================
     window.addEventListener('keydown', (e) => {
         if (e.key.toLowerCase() !== 'e') return;
-        if (cooldownPuerta || juegoPausado || enCombate) return;
+        if (cooldownPuerta || bloqueoMensaje || juegoPausado || enCombate) return;
 
         if (dialogoAbierto) {
             avanzarDialogo();
@@ -525,38 +564,36 @@ document.addEventListener('DOMContentLoaded', () => {
                 caja.querySelector('.texto-dialogo').innerText = 
                     `¡Has elegido a ${bolaElegida.nombre}! Vuelve al exterior para comenzar tu aventura.`;
                 
+                // Bloquea movimiento e interacción mientras se muestra el mensaje
+                bloqueoMensaje = true;
                 setTimeout(() => {
                     caja.classList.add('hidden');
-                    enInterior = false; 
-                    jugador.position.z = 7.5; 
+                    bloqueoMensaje = false;
+                    const s = salirInterior();
+                    if (s) { jugador.position.x = s.x; jugador.position.z = s.z; }
                     if (window.playClickSound) window.playClickSound();
                 }, 2500);
-            } 
-            else if (typeof estaEnPuertaSalida === 'function' && estaEnPuertaSalida()) {
+            }
+            else if (obtenerNpcInteriorCercano()) {
                 if (window.playSelectSound) window.playSelectSound();
-                enInterior = false;
-                jugador.position.z = 7.5; 
+                abrirDialogo(lineasDeNpc(obtenerNpcInteriorCercano()));
+            }
+            else if (estaEnPuertaSalida()) {
+                if (window.playSelectSound) window.playSelectSound();
+                const s = salirInterior();
+                if (s) { jugador.position.x = s.x; jugador.position.z = s.z; }
                 cooldownPuerta = true;
                 setTimeout(() => { cooldownPuerta = false; }, 500);
             }
-        } 
+        }
         else {
             if (estaCercaDelMaestro()) {
                 abrirDialogo();
-            } else if (estaEnPuertaLaboratorio()) {
-                const auralisGuardado = localStorage.getItem('auralis_elegido_nombre');
-                if (auralisGuardado) {
-                    if (window.playBeep) window.playBeep(220, 0.2, 'square', 0.05);
-                    const caja = document.getElementById('caja-dialogo');
-                    caja.classList.remove('hidden');
-                    caja.querySelector('.texto-dialogo').innerText = 
-                        `Ya has elegido a ${auralisGuardado}. ¡Solo puedes tener un Auralis inicial!`;
-                    setTimeout(() => { caja.classList.add('hidden'); }, 3000);
-                    cooldownPuerta = true;
-                    setTimeout(() => { cooldownPuerta = false; }, 500);
-                } else {
+            } else {
+                const ed = edificioEnPuerta();
+                if (ed && INTERIORES[ed.id]) {
                     if (window.playSelectSound) window.playSelectSound();
-                    crearInteriorLaboratorio();
+                    entrarInterior(ed.id, salidaDe(ed));
                     cooldownPuerta = true;
                     setTimeout(() => { cooldownPuerta = false; }, 500);
                 }
@@ -634,7 +671,7 @@ document.addEventListener('DOMContentLoaded', () => {
 
         if (juegoPausado) return;
 
-        if (!dialogoAbierto && !enCombate) {
+        if (!dialogoAbierto && !enCombate && !enInterior) {
             let dx = 0, dz = 0;
             if (teclas.w || teclas.arrowup)    dz -= 1;
             if (teclas.s || teclas.arrowdown)  dz += 1;
@@ -689,22 +726,18 @@ document.addEventListener('DOMContentLoaded', () => {
             h.rotation.z = Math.sin(clock.elapsedTime * 2 + index * 0.5) * 0.05;
         });
 
-        if (typeof enInterior !== 'undefined' && enInterior) {
-            let idx = 0, idz = 0;
-            if (teclas.w || teclas.arrowup)    idz -= 1;
-            if (teclas.s || teclas.arrowdown)  idz += 1;
-            if (teclas.a || teclas.arrowleft)  idx -= 1;
-            if (teclas.d || teclas.arrowright) idx += 1;
-            
-            moverJugadorInterior(idx, idz, dt);
-            
-            const ballIndex = obtenerAuraballCercana();
-            auralisInterior.forEach((b, i) => {
-                b.rotation.y += dt * 2;
-                if (i === ballIndex) b.scale.set(1.3, 1.3, 1.3);
-                else b.scale.set(1, 1, 1);
-            });
+        mostrarAviso(textoInteraccion());
 
+        if (enInterior) {
+            let idx = 0, idz = 0;
+            if (!dialogoAbierto && !bloqueoMensaje) {
+                if (teclas.w || teclas.arrowup)    idz -= 1;
+                if (teclas.s || teclas.arrowdown)  idz += 1;
+                if (teclas.a || teclas.arrowleft)  idx -= 1;
+                if (teclas.d || teclas.arrowright) idx += 1;
+            }
+            moverJugadorInterior(idx, idz, dt);
+            actualizarInterior(dt);
             renderer.render(escenaInterior, camaraInterior);
         } else {
             renderer.render(scene, camara);
