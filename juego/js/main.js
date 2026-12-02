@@ -336,7 +336,7 @@ async function titleScreen() {
   $('#title').classList.remove('hidden'); await fade(0, 700);
   while (true) {
     const sv = loadSave();
-    const opts = [...(sv ? [`CONTINUAR <small>${sv.name} · ${Object.keys(sv.emblems || {}).length}/6 emblemas</small>`] : []), 'NUEVA PARTIDA', 'MODO 2 JUGADORES', 'INSTRUCCIONES', 'OPCIONES', 'CRÉDITOS', 'SALIR'];
+    const opts = [...(sv ? [`CONTINUAR <small>${sv.name} · ${Object.keys(sv.emblems || {}).length}/6 emblemas</small>`] : []), 'NUEVA PARTIDA', 'MODO 2 JUGADORES', 'AURALIS', 'INSTRUCCIONES', 'OPCIONES', 'CRÉDITOS', 'SALIR'];
     const c = await choose(opts, { cls: 'm-title' });
     const k = opts[c].split(' <')[0];
     if (k === 'CONTINUAR') { await startGame(Object.assign(NEWGAME(), sv), false); return; }
@@ -345,6 +345,7 @@ async function titleScreen() {
       await newGameFlow(true); return;
     }
     if (k === 'MODO 2 JUGADORES') { $('#title').classList.add('hidden'); await versusMode(); $('#title').classList.remove('hidden'); playMusic('title'); if (!WD.map || WD.map.id !== 'veloria') buildWorld('veloria'); P.ch.g.visible = false; P.follower.g.visible = false; continue; }
+    if (k === 'AURALIS') { location.href = '../auralis.html'; return; }
     if (k === 'INSTRUCCIONES') await instructionsScreen();
     if (k === 'OPCIONES') await optionsScreen();
     if (k === 'CRÉDITOS') await creditsScreen();
@@ -399,7 +400,6 @@ function loop(now) {
   $('#loadtxt').textContent = 'Cargando Auralis...';
   await loadImages();
   DEX_ORDER.forEach(id => monCanvas(id));
-  $('#title .t-mons').innerHTML = ['brakos', 'zappik', 'leafu', 'flamiki', 'bublo', 'veylo'].map((id, i) => `<img src="${monURL(id)}" style="--i:${i}">`).join('');
   buildWorld('veloria'); mode = 'title'; placePlayer();
   requestAnimationFrame(loop);
   $('#loading').classList.add('hidden');

@@ -95,6 +95,12 @@
     line-height: 1;
     filter: drop-shadow(1px 1px 0 rgba(0,0,0,0.2));
 }
+.pokemon-item .p-icon img {
+    width: 2.2rem;
+    height: 2.2rem;
+    object-fit: contain;
+    display: block;
+}
 
 .pokemon-item .p-name { flex: 1; }
 
@@ -227,9 +233,8 @@
 .card-image-box img {
     max-width: 90%;
     max-height: 90%;
-    image-rendering: pixelated;
-    image-rendering: crisp-edges;
-    filter: drop-shadow(0 4px 0 rgba(0,0,0,0.3));
+    image-rendering: auto;
+    filter: drop-shadow(0 6px 4px rgba(0,0,0,0.25));
     z-index: 2;
 }
 
@@ -316,7 +321,7 @@
     width: 56px;
     height: 56px;
     object-fit: contain;
-    image-rendering: pixelated;
+    image-rendering: auto;
     background: rgba(255,255,255,0.5);
     border: 2px solid #1c3a6e;
     border-radius: 6px;
@@ -496,6 +501,7 @@
     }
     
     .pokemon-item .p-icon { font-size: 1rem; }
+    .pokemon-item .p-icon img { width: 1.7rem; height: 1.7rem; }
     
     .card-scene {
         width: 320px;
@@ -516,4 +522,46 @@
     .stat-value { font-size: 0.48rem; }
     .back-description { font-size: 1rem; }
     .back-habilities li { font-size: 0.95rem; }
+}
+
+/* ============================================================
+   LEVITACIÓN: los Auralis flotan y se mueven en la carta
+   ============================================================ */
+.card-image-box:not(.no-sprite) img {
+    animation: auralis-levita 3.4s ease-in-out infinite;
+    transform-origin: 50% 90%;
+    will-change: transform;
+}
+@keyframes auralis-levita {
+    0%   { transform: translate(0, 6px)    rotate(-2.5deg) scale(1); }
+    25%  { transform: translate(6px, -8px) rotate(0deg)    scale(1.02); }
+    50%  { transform: translate(0, -18px)  rotate(2.5deg)  scale(1.04); }
+    75%  { transform: translate(-6px, -8px) rotate(0deg)   scale(1.02); }
+    100% { transform: translate(0, 6px)    rotate(-2.5deg) scale(1); }
+}
+/* sombra en el suelo: se encoge cuando el Auralis sube */
+.card-image-box:not(.no-sprite)::after {
+    content: '';
+    position: absolute;
+    left: 50%;
+    bottom: 9%;
+    width: 46%;
+    height: 7%;
+    margin-left: -23%;
+    background: radial-gradient(ellipse at center, rgba(0,0,0,0.38) 0%, rgba(0,0,0,0) 70%);
+    z-index: 1;
+    animation: auralis-sombra 3.4s ease-in-out infinite;
+}
+@keyframes auralis-sombra {
+    0%, 100% { transform: scale(1);   opacity: 1; }
+    50%      { transform: scale(0.7); opacity: 0.55; }
+}
+/* miniatura seleccionada de la lista */
+.pokemon-item.selected .p-icon img { animation: auralis-levita-mini 2.6s ease-in-out infinite; }
+@keyframes auralis-levita-mini {
+    0%, 100% { transform: translateY(1px)  rotate(-3deg); }
+    50%      { transform: translateY(-4px) rotate(3deg); }
+}
+@media (prefers-reduced-motion: reduce) {
+    .card-image-box img, .card-image-box::after, .pokemon-item.selected .p-icon img { animation: none !important; }
 }
