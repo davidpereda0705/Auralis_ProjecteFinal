@@ -14,6 +14,11 @@ function ensureAudio() {
     const len = AUD.ctx.sampleRate * .5, buf = AUD.ctx.createBuffer(1, len, AUD.ctx.sampleRate), d = buf.getChannelData(0);
     for (let i = 0; i < len; i++) d[i] = Math.random() * 2 - 1;
     AUD.noise = buf;
+    // Bus de eco para la música celestial
+    AUD.echo = AUD.ctx.createGain();
+    const dl = AUD.ctx.createDelay(2), fb = AUD.ctx.createGain(), lp = AUD.ctx.createBiquadFilter(), wet = AUD.ctx.createGain();
+    dl.delayTime.value = .48; fb.gain.value = .4; lp.type = 'lowpass'; lp.frequency.value = 2600; wet.gain.value = .5;
+    AUD.echo.connect(dl); dl.connect(lp); lp.connect(fb); fb.connect(dl); lp.connect(wet); wet.connect(AUD.music);
     applyVolumes();
     if (AUD.pending) { const p = AUD.pending; AUD.pending = null; playMusic(p); }
     return true;
@@ -117,11 +122,25 @@ const TRACKS = {
     lead: 'C5 . E5 . G5 . C6 . B5 . G5 . E5 . . . A5 . . . G5 . F5 . E5 . . . D5 . . . F5 . A5 . C6 . D6 . . . B5 . G5 . C6 . . . . . . . - - ',
     chords: ['C3', 'E2', 'F2', 'G2', 'F2', 'G2', 'G2', 'C3'] },
 };
+/* "Cielo": música celestial y sutil para explorar (arpegios con eco + colchón de acordes).
+   Cada compás = 8 corcheas; 'chords' lleva las 4 notas de cada acorde. */
+TRACKS.cielo = { bpm: 80, celeste: true,
+  lead: [
+    'B5 . D6 . . . F#6 .', '. . E6 . D6 . B5 .', '. . . . C6 . E6 .', 'D6 . . . A5 . . .',
+    'B5 . . . D6 . F#6 .', 'E6 . . . . . G6 .', 'F#6 . E6 . . . C6 .', 'D6 . . . . . - -'
+  ].join(' '),
+  chords: [['G2', 'B3', 'D4', 'F#4'], ['E2', 'G3', 'B3', 'D4'], ['C3', 'E3', 'G3', 'F#4'], ['D3', 'F#3', 'A3', 'E4'],
+           ['B1', 'D4', 'F#4', 'A4'], ['C3', 'G3', 'B3', 'E4'], ['A2', 'C4', 'E4', 'G4'], ['D3', 'A3', 'C4', 'F#4']] };
+
 for (const k in TRACKS) {
   const t = TRACKS[k]; t.steps = t.lead.trim().split(/\s+/); t.len = t.steps.length;
 }
 
+// Zonas de exploración que usan la música celestial (las batallas mantienen la suya)
+const MUSICA_CELESTE = { town: 1, route: 1, wild: 1, home: 1, domo: 1 };
+
 function playMusic(name) {
+  if (MUSICA_CELESTE[name]) name = 'cielo';
   if (!AUD.ctx) { AUD.pending = name; return; }
   if (AUD.track && AUD.track.name === name) return;
   stopMusic();
@@ -130,8 +149,38 @@ function playMusic(name) {
   AUD.timer = setInterval(scheduleMusic, 40);
 }
 function stopMusic() { if (AUD.timer) clearInterval(AUD.timer); AUD.timer = null; AUD.track = null; }
+function softNote(f, when, dur, type, vol, att, echo) {
+  const c = AUD.ctx, t = c.currentTime + when, o = c.createOscillator(), g = c.createGain();
+  o.type = type; o.frequency.setValueAtTime(f, t);
+  g.gain.setValueAtTime(.0001, t); g.gain.linearRampToValueAtTime(vol, t + att); g.gain.exponentialRampToValueAtTime(.0001, t + att + dur);
+  o.connect(g); g.connect(AUD.music); if (echo && AUD.echo) g.connect(AUD.echo);
+  o.start(t); o.stop(t + att + dur + .05);
+}
+function scheduleCeleste(t) {
+  const sd = 60 / t.bpm / 2, c = AUD.ctx, ARP = [0, 2, 1, 3, 2, 3, 1, 2];
+  while (AUD.next < c.currentTime + .25) {
+    const i = AUD.step % t.len, s8 = i % 8, when = Math.max(0, AUD.next - c.currentTime);
+    const ch = t.chords[Math.floor(i / 8) % t.chords.length].map(midi);
+    if (s8 === 0) {
+      ch.slice(1).forEach(n => softNote(mfreq(n), when, sd * 8, 'triangle', .012, .8, false));
+      softNote(mfreq(ch[0]), when, sd * 7, 'sine', .07, .05, false);
+    }
+    if (s8 === 4) softNote(mfreq(ch[0] + 7), when, sd * 3, 'sine', .04, .05, false);
+    const an = ch[1 + (ARP[s8] % 3)] + 12 + (ARP[s8] === 3 ? 12 : 0);
+    softNote(mfreq(an), when, sd * 2.2, 'square', .006, .01, true);
+    softNote(mfreq(an), when, sd * 2.2, 'sine', .02, .01, true);
+    if (Math.random() < .1) softNote(mfreq(ch[1 + Math.floor(Math.random() * 3)] + 24), when, 1.2, 'sine', .008, .01, true);
+    const n = midi(t.steps[i]);
+    if (n !== null) {
+      let h = 1; while (t.steps[(i + h) % t.len] === '.' && h < 8) h++;
+      softNote(mfreq(n), when, sd * h * .95, 'triangle', .05, .03, true);
+    }
+    AUD.next += sd; AUD.step++;
+  }
+}
 function scheduleMusic() {
   const t = AUD.track; if (!t) return;
+  if (t.celeste) return scheduleCeleste(t);
   const sd = 60 / t.bpm / 2, c = AUD.ctx;
   while (AUD.next < c.currentTime + .2) {
     const i = AUD.step % t.len, when = AUD.next - c.currentTime;
