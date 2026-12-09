@@ -277,6 +277,8 @@ function buildObject(o) {
     }
     case 'statue': {
       A(box(.8, .4, .8, 0xb0a890), 0, .2, 0); A(box(.65, .2, .65, 0xc8c0a8), 0, .5, 0);
+      const st = statueModel(o.mon);
+      if (st) { st.scale.setScalar(1); st.position.y = .6; g.add(st); break; }
       const pl = new THREE.Mesh(new THREE.PlaneGeometry(1.1, 1.1), new THREE.MeshBasicMaterial({ map: monTex(o.mon), transparent: true, alphaTest: .3, color: 0xe8d090 }));
       pl.position.set(0, 1.15, 0); pl.rotation.x = -.35; g.add(pl);
       break;
@@ -332,18 +334,61 @@ function setTex(ch) { const k = ch.look + ch.dir + ch.frame; if (k === ch.key) r
 function makeFollower() {
   const geo = new THREE.PlaneGeometry(1, 1); geo.translate(0, .5, 0);
   const m = new THREE.Mesh(geo, new THREE.MeshBasicMaterial({ transparent: true, alphaTest: .35, side: THREE.DoubleSide })); m.rotation.x = -.45;
-  const sh = new THREE.Mesh(SHADOW_GEO, SHADOW_MAT); sh.rotation.x = -PI / 2; sh.position.y = .015; sh.scale.setScalar(1.1);
+  const sh = new THREE.Mesh(SHADOW_GEO, SHADOW_MAT); sh.rotation.x = -PI / 2; sh.position.y = .015; sh.scale.setScalar(.8);
   const g = new THREE.Group(); g.add(m, sh); WD.scene.add(g);
-  return { g, m, wx: 0, wz: 0, x: 0, y: 0, from: null, id: null, flip: false };
+  return { g, m, sh, wx: 0, wz: 0, x: 0, y: 0, from: null, id: null, flip: false, model: null, yaw: 0, size: FOLLOWER_SIZE, walk: 0, ph: 0 };
 }
+// Tamaño del acompañante respecto al entrenador (el entrenador mide 1.38)
+const FOLLOWER_SIZE = .62;
+// Hacia dónde mira el modelo 3D del acompañante (en la dirección en la que camina)
+function followerFace(dx, dz) { const f = P.follower; if (f && (dx || dz)) f.yaw = Math.atan2(dx, dz); }
 function refreshFollower() {
   const f = P.follower; if (!f) return;
   const lead = G.party.find(m => m.hp > 0) || G.party[0];
   f.g.visible = !!lead && WD.map && !WD.map.noFollower;
   if (!lead) return;
+  if (f.id !== lead.id) {
+    if (f.model) { f.g.remove(f.model); disposeModel(f.model); }
+    f.model = monModel(lead.id); if (f.model) { f.model.rotation.order = 'YXZ'; f.model.rotation.y = f.yaw; f.g.add(f.model); }
+    f.m.material.visible = !f.model; // sin modelo 3D, se usa el sprite
+  }
   if (f.id !== lead.id || f.flipNow !== f.flip) { f.id = lead.id; f.flipNow = f.flip; f.m.material.map = monTex(lead.id, f.flip); f.m.material.needsUpdate = true; }
   const s = SPECIES[lead.id], big = s.awake ? 1.25 : 1, k = { brakos: 1.05, veylo: .95, zappik: 1.1 }[s.base || lead.id] || 1;
-  f.m.scale.setScalar(big * k);
+  f.size = FOLLOWER_SIZE * big * k; // la escala real se aplica cada frame en animFollower()
+  f.m.scale.setScalar(f.size * 1.1);
+  if (f.model) f.model.scale.setScalar(f.size);
+}
+// Animación procedural del acompañante: salta, se inclina y se balancea al andar; respira y mira al entrenador en reposo
+function animFollower(f, dt, T) {
+  // Persigue su casilla con un pequeño retraso, para que se note que va detrás del entrenador
+  let tx = f.x, tz = f.y;
+  if (P.move && f.from) { const k = Math.min(1, P.move.t); tx = f.from[0] + (f.x - f.from[0]) * k; tz = f.from[1] + (f.y - f.from[1]) * k; }
+  const ox = f.wx, oz = f.wz, lag = Math.min(1, dt * 13);
+  f.wx += (tx - f.wx) * lag; f.wz += (tz - f.wz) * lag;
+  if (Math.abs(tx - f.wx) + Math.abs(tz - f.wz) > 2) { f.wx = tx; f.wz = tz; } // teletransporte (cambio de mapa)
+  const spd = Math.hypot(f.wx - ox, f.wz - oz) / Math.max(dt, 1e-3);
+  f.walk += ((spd > .4 ? 1 : 0) - f.walk) * Math.min(1, dt * 9);
+  f.ph += dt * (held.run ? 24 : 17) * f.walk;
+  const w = f.walk, step = Math.abs(Math.sin(f.ph));
+  const hop = step * (held.run ? .16 : .11) * w;
+  const breathe = Math.sin(T * 2.6) * .035 * (1 - w);
+  const sy = 1 + breathe + w * (step * .1 - .05), sxz = 1 - (sy - 1) * .5; // estirar en el aire, aplastar al caer
+  // En reposo se gira poco a poco hacia el entrenador
+  if (w < .15) { const dx = P.wx - f.wx, dz = P.wz - f.wz; if (dx * dx + dz * dz > .1) f.yaw = Math.atan2(dx, dz); }
+  f.g.position.set(f.wx, 0, f.wz);
+  f.sh.scale.setScalar(.8 * (f.size / FOLLOWER_SIZE) * (1 - hop * 1.6));
+  if (f.model) {
+    const m = f.model;
+    m.position.y = hop;
+    m.rotation.y = angLerp(m.rotation.y, f.yaw, Math.min(1, dt * 10));
+    m.rotation.x = .16 * w + Math.sin(T * 1.7) * .03 * (1 - w);   // se inclina hacia delante al andar
+    m.rotation.z = Math.sin(f.ph) * .13 * w + Math.sin(T * 1.3) * .04 * (1 - w); // contoneo lateral
+    m.scale.set(f.size * sxz, f.size * sy, f.size * sxz);
+  } else {
+    const s = f.size * 1.1;
+    f.m.position.y = hop; f.m.rotation.z = Math.sin(f.ph) * .1 * w;
+    f.m.scale.set(s * sxz, s * sy, s);
+  }
 }
 function emoteMesh(ch) {
   const c = mkCanvas(16, 16), g = c.getContext('2d'); g.fillStyle = '#fff'; g.fillRect(2, 1, 12, 12); g.fillRect(6, 13, 3, 2); g.fillStyle = ch === '!' ? '#e23' : '#38c'; g.font = 'bold 12px monospace'; g.textAlign = 'center'; g.fillText(ch, 8, 11); outline(c);
@@ -419,7 +464,8 @@ function placePlayer() {
   P.wx = G.x; P.wz = G.y; P.move = null; P.forced = null; P.ch.dir = G.dir; P.ch.frame = 0; setTex(P.ch);
   const [dx, dy] = DIRS[G.dir]; const f = P.follower; f.x = G.x - dx; f.y = G.y - dy;
   if (isBlocked(f.x, f.y) && !(f.x === G.x && f.y === G.y)) { f.x = G.x; f.y = G.y; }
-  f.wx = f.x; f.wz = f.y; f.from = null; refreshFollower();
+  f.wx = f.x; f.wz = f.y; f.from = null; followerFace(dx, dy); refreshFollower();
+  if (f.model) f.model.rotation.y = f.yaw;
   WD.camT.set(G.x, 0, G.y);
 }
 async function loadMap(id, x, y, dir, o = {}) {
@@ -449,6 +495,7 @@ function startStep(nx, ny, speed) {
   P.move = { fx: G.x, fy: G.y, t: 0, dur: speed || (held.run ? .13 : .21) };
   const f = P.follower; f.from = [f.x, f.y]; f.x = G.x; f.y = G.y;
   if (nx !== G.x) { f.flip = nx > G.x; }
+  followerFace(f.x - f.from[0], f.y - f.from[1]);
   G.x = nx; G.y = ny;
 }
 function onStep() {
@@ -570,13 +617,13 @@ function updateWorld(dt, T) {
     const mv = P.move; mv.t += dt / mv.dur; const k = Math.min(1, mv.t);
     P.wx = mv.fx + (G.x - mv.fx) * k; P.wz = mv.fy + (G.y - mv.fy) * k;
     P.ch.frame = k < .55 ? P.step : 0; setTex(P.ch);
-    const f = P.follower; if (f.from) { f.wx = f.from[0] + (f.x - f.from[0]) * k; f.wz = f.from[1] + (f.y - f.from[1]) * k; }
     if (k >= 1) onStep();
   }
   if (!P.move && mode === 'world' && !busy && !keyHandler) { const d = heldDir(); if (d) tryMove(d); }
   P.ch.g.position.set(P.wx, 0, P.wz);
-  const f = P.follower; f.g.position.set(f.wx, Math.abs(Math.sin(T * 6)) * (P.move ? .06 : .02), f.wz);
+  const f = P.follower;
   if (f.flipNow !== f.flip) refreshFollower();
+  animFollower(f, dt, T);
   for (const n of WD.npcs) {
     if (!n.visible) continue;
     if (!n.trainer && !n.guardian && !n.master && !busy && mode === 'world') {

@@ -399,6 +399,8 @@ function loop(now) {
   resize(); initTouch();
   $('#loadtxt').textContent = 'Cargando Auralis...';
   await loadImages();
+  $('#loadtxt').textContent = 'Cargando modelos 3D...';
+  await loadModels();
   DEX_ORDER.forEach(id => monCanvas(id));
   buildWorld('veloria'); mode = 'title'; placePlayer();
   requestAnimationFrame(loop);

@@ -41,12 +41,22 @@ const FOE_POS = new THREE.Vector3(2.7, .2, -4.4), ME_POS = new THREE.Vector3(-2.
 function mkRig(size, pos) {
   const g = new THREE.Group(), bob = new THREE.Group(), geo = new THREE.PlaneGeometry(size, size); geo.translate(0, size / 2, 0);
   const m = new THREE.Mesh(geo, new THREE.MeshBasicMaterial({ transparent: true, alphaTest: .3, depthWrite: true })); bob.add(m); g.add(bob);
+  const holder = new THREE.Group(); m.add(holder); // aquí va el modelo 3D (hereda escala/visibilidad del sprite)
   const sh = new THREE.Mesh(new THREE.CircleGeometry(size * .28, 24), new THREE.MeshBasicMaterial({ color: 0, transparent: true, opacity: .28, depthWrite: false })); sh.rotation.x = -PI / 2; sh.position.y = .22; g.add(sh);
   const shield = new THREE.Mesh(new THREE.SphereGeometry(size * .48, 20, 14), new THREE.MeshPhongMaterial({ color: 0x9ad8ff, transparent: true, opacity: .25, shininess: 100, depthWrite: false })); shield.position.y = size * .45; shield.visible = false; g.add(shield);
   const auraGeo = new THREE.BufferGeometry(), ap = new Float32Array(30 * 3); auraGeo.setAttribute('position', new THREE.BufferAttribute(ap, 3));
   const aura = new THREE.Points(auraGeo, new THREE.PointsMaterial({ size: .22, map: dotTexture('dot'), transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, color: 0xffffff })); aura.visible = false; g.add(aura);
   g.position.copy(pos); g.visible = false; BS.scene.add(g);
-  return { g, bob, m, sh, shield, aura, pos, size };
+  return { g, bob, m, sh, shield, aura, pos, size, holder, model: null, modelId: null };
+}
+// Orientación de los modelos 3D: 0 = tu Auralis (de espaldas, mirando al rival), 1 = rival (mirando a la cámara)
+const MODEL_YAW = [2.2, -.55], MODEL_SIZE = [.5, .8]; // tamaño relativo al sprite (tu Auralis está más cerca de la cámara)
+function setRigModel(r, i, id) {
+  if (r.modelId === id) return;
+  if (r.model) { r.holder.remove(r.model); disposeModel(r.model); }
+  r.modelId = id; r.model = monModel(id);
+  if (r.model) { r.model.scale.setScalar(r.size * MODEL_SIZE[i]); r.model.rotation.y = MODEL_YAW[i]; r.holder.add(r.model); }
+  r.m.material.visible = !r.model; // sin modelo, se ve el sprite de siempre
 }
 function arenaKind() {
   const id = WD.map ? WD.map.id : 'veloria';
@@ -199,6 +209,7 @@ async function battleTransition() {
 function setMonSprite(i, m) {
   const r = BS.rigs[i], s = SPECIES[m.id];
   r.m.material.map = monTex(m.id, i === 0); r.m.material.needsUpdate = true; r.m.material.opacity = 1; r.m.material.color.setScalar(1);
+  setRigModel(r, i, m.id);
   r.bob.position.y = 0; r.m.scale.setScalar(s.awake ? (i === 0 ? 1.06 : 1.15) : 1); r.g.position.copy(r.pos); r.g.rotation.set(0, 0, 0);
   r.aura.visible = !!s.awake; if (s.awake) r.aura.material.color.set(AWAKE_TINT[m.id]);
   r.shield.visible = false;
@@ -581,8 +592,8 @@ async function awaken(m) {
   playMusic('title');
   await say(`¿Qué ocurre? ¡El aura de ${m.n} se está desbordando!`, { auto: 900 });
   const tf = monTex(m.id, false), tt = monTex(to, false);
-  for (let i = 0; i < 16; i++) { r.m.material.map = i % 2 ? tt : tf; r.m.material.color.setScalar(2.4); sfx('move'); await sleep(Math.max(55, 280 - i * 15)); r.m.material.color.setScalar(1); }
-  r.m.material.map = tt; sfx('awake'); $('#flash').style.opacity = 1; await sleep(120); $('#flash').style.opacity = 0;
+  for (let i = 0; i < 16; i++) { r.m.material.map = i % 2 ? tt : tf; setRigModel(r, 1, i % 2 ? to : m.id); r.m.material.color.setScalar(2.4); sfx('move'); await sleep(Math.max(55, 280 - i * 15)); r.m.material.color.setScalar(1); }
+  r.m.material.map = tt; setRigModel(r, 1, to); sfx('awake'); $('#flash').style.opacity = 1; await sleep(120); $('#flash').style.opacity = 0;
   const old = m.n, om = m.maxhp; m.id = to; m.n = SPECIES[to].n; calc(m); m.hp = Math.min(m.maxhp, m.hp + m.maxhp - om);
   setMonSprite(1, m); r.g.position.copy(r.pos); r.g.visible = true; await fxAura(r, new THREE.Color(AWAKE_TINT[to]).getHex(), true);
   markCaught(to);
@@ -630,6 +641,7 @@ function updateBattle(dt, T) {
     if (i === 0) r.bob.scale.y = 1 + Math.sin(T * 2.2) * .02;
     if (r.aura.visible) { const p = r.aura.geometry.attributes.position.array; for (let k = 0; k < 30; k++) { const a = k / 30 * PI * 2 + T * (k % 2 ? 1.2 : -.9); const rad = r.size * (.35 + (k % 3) * .06); p[k * 3] = Math.cos(a) * rad; p[k * 3 + 1] = r.size * (.15 + ((T * .4 + k * .13) % 1) * .8); p[k * 3 + 2] = Math.sin(a) * rad * .4; } r.aura.geometry.attributes.position.needsUpdate = true; }
     if (r.shield.visible) r.shield.material.opacity = .2 + Math.sin(T * 4) * .07;
+    if (r.model) { tintModel(r.model, r.m.material.color, r.m.material.opacity); r.model.rotation.y = MODEL_YAW[i] + Math.sin(T * .9 + i) * .08; }
   });
   BS.cam.position.x += (Math.sin(T * .35) * .4 - BS.cam.position.x) * .05;
   if (performance.now() < bShakeEnd) { BS.cam.position.x += (Math.random() - .5) * bShakeAmt; BS.cam.position.y += (Math.random() - .5) * bShakeAmt * .5; }
