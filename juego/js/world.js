@@ -330,6 +330,64 @@ function makeChar(look) {
   const g = new THREE.Group(); g.add(m, sh); WD.scene.add(g);
   const ch = { g, m, look, dir: 'down', frame: 0, key: '' }; setTex(ch); return ch;
 }
+/* ---------- personaje principal en 3D (Blender/explorador_pro.fbx) ---------- */
+// Se usa una única instancia (lleva esqueleto) y se anima moviendo los huesos por código.
+const PLAYER_HEIGHT = 1.38; // misma altura que el sprite del entrenador
+const PLAYER_BONES = ['hips', 'spine', 'chest', 'head', 'upperarmL', 'forearmL', 'upperarmR', 'forearmR', 'thighL', 'shinL', 'footL', 'thighR', 'shinR', 'footR'];
+function playerModel() {
+  const m = MODEL.explorador; if (!m) return null;
+  if (!m.userData.rig) {
+    // posición de reposo de cada hueso (orientación local y respecto al modelo), antes de girarlo o moverlo
+    m.updateMatrixWorld(true);
+    const rig = {}, key = s => s.replace(/[^a-z]/gi, '').toLowerCase();
+    m.traverse(o => {
+      if (o.isSkinnedMesh) o.frustumCulled = false;
+      if (!o.isBone) return;
+      const n = PLAYER_BONES.find(b => key(b) === key(o.name));
+      if (n && !rig[n]) rig[n] = { b: o, q0: o.quaternion.clone(), Wi: o.getWorldQuaternion(new THREE.Quaternion()).invert(), W: o.getWorldQuaternion(new THREE.Quaternion()) };
+    });
+    m.userData.rig = rig; m.rotation.order = 'YXZ';
+  }
+  return m;
+}
+// Gira un hueso 'ang' radianes alrededor de un eje expresado en el espacio del modelo (X = lateral, Y = vertical)
+const _pq = new THREE.Quaternion(), _pa = { x: new THREE.Vector3(1, 0, 0), y: new THREE.Vector3(0, 1, 0) };
+function poseBone(rig, n, axis, ang) {
+  const r = rig[n]; if (!r) return;
+  _pq.setFromAxisAngle(_pa[axis], ang);
+  r.b.quaternion.copy(r.q0).multiply(r.Wi).multiply(_pq).multiply(r.W);
+}
+function attachPlayerModel(ch) {
+  const m = playerModel(); if (!m) return;
+  if (m.parent) m.parent.remove(m);
+  m.scale.setScalar(PLAYER_HEIGHT); m.position.set(0, 0, 0);
+  ch.g.add(m); ch.model = m; ch.m.material.visible = false; // sin modelo 3D se queda el sprite
+  ch.yaw = Math.atan2(...DIRS[ch.dir]); m.rotation.y = ch.yaw; ch.walk = 0; ch.ph = 0;
+}
+// Ciclo de andar/correr procedural: piernas, brazos y torso; respiración en reposo
+function animPlayer(dt, T) {
+  const ch = P.ch, m = ch && ch.model; if (!m) return;
+  const rig = m.userData.rig, mv = P.move;
+  const [dx, dz] = DIRS[ch.dir]; ch.yaw = Math.atan2(dx, dz);
+  m.rotation.y = angLerp(m.rotation.y, ch.yaw, Math.min(1, dt * 16));
+  ch.walk += ((mv ? 1 : 0) - ch.walk) * Math.min(1, dt * 10);
+  if (mv) ch.ph += dt * PI / mv.dur; // un paso (una casilla) = medio ciclo
+  const w = ch.walk, run = held.run ? 1 : 0, s = Math.sin(ch.ph), c = Math.cos(ch.ph);
+  const leg = (.5 + run * .2) * w, arm = (.42 + run * .25) * w, br = Math.sin(T * 2.2);
+  // piernas (ángulo positivo = hacia atrás); la rodilla se dobla al adelantar la pierna
+  poseBone(rig, 'thighL', 'x', s * leg); poseBone(rig, 'thighR', 'x', -s * leg);
+  poseBone(rig, 'shinL', 'x', Math.max(0, -c) * (.8 + run * .3) * w); poseBone(rig, 'shinR', 'x', Math.max(0, c) * (.8 + run * .3) * w);
+  poseBone(rig, 'footL', 'x', -Math.max(0, -c) * .3 * w); poseBone(rig, 'footR', 'x', -Math.max(0, c) * .3 * w);
+  // brazos opuestos a las piernas, codos algo doblados
+  poseBone(rig, 'upperarmL', 'x', -s * arm + br * .03 * (1 - w)); poseBone(rig, 'upperarmR', 'x', s * arm - br * .03 * (1 - w));
+  poseBone(rig, 'forearmL', 'x', -(.15 + .35 * w + run * .4) - Math.max(0, -s) * .3 * w);
+  poseBone(rig, 'forearmR', 'x', -(.15 + .35 * w + run * .4) - Math.max(0, s) * .3 * w);
+  // torso: giro de cadera, inclinación al correr y respiración
+  poseBone(rig, 'spine', 'y', s * .1 * w);
+  poseBone(rig, 'chest', 'x', br * .025 * (1 - w) + (.06 + run * .12) * w); // positivo = hacia delante
+  poseBone(rig, 'head', 'y', Math.sin(T * .7) * .12 * (1 - w));
+  m.position.y = Math.abs(c) * .035 * w * PLAYER_HEIGHT;
+}
 function setTex(ch) { const k = ch.look + ch.dir + ch.frame; if (k === ch.key) return; ch.key = k; ch.m.material.map = personTex(ch.look, ch.dir, ch.frame); ch.m.material.needsUpdate = true; }
 function makeFollower() {
   const geo = new THREE.PlaneGeometry(1, 1); geo.translate(0, .5, 0);
@@ -401,6 +459,8 @@ function disposeScene(sc) {
   sc.traverse(o => { if (o.geometry) o.geometry.dispose(); if (o.material) { (Array.isArray(o.material) ? o.material : [o.material]).forEach(m => { if (m.map && !Object.values(_pt).includes(m.map) && !Object.values(_mt).includes(m.map) && m.map !== WD.waterTex && m.map !== WD.lavaTex) m.map.dispose(); m.dispose(); }); } });
 }
 function buildWorld(id) {
+  // el modelo 3D del jugador se reutiliza entre mapas: se saca antes de liberar la escena
+  if (P.ch && P.ch.model && P.ch.model.parent) P.ch.model.parent.remove(P.ch.model);
   const m = MAPS[id]; disposeScene(WD.scene);
   WD.map = m; WD.npcs = []; WD.objs = []; WD.dyn = []; WD.lava = []; WD.rocks = {};
   const S = WD.scene = new THREE.Scene();
@@ -451,7 +511,7 @@ function buildWorld(id) {
   });
   WD.emote = emoteMesh('!'); WD.emoteQ = emoteMesh('?'); S.add(WD.emote, WD.emoteQ);
   // jugador y compañero
-  P.ch = makeChar('player'); P.follower = makeFollower();
+  P.ch = makeChar('player'); attachPlayerModel(P.ch); P.follower = makeFollower();
   // clima
   WD.weather = (OPT.particles && m.weather) ? makeWeather(m.weather, S) : null;
   if (m.weather2 && OPT.particles) WD.weather2 = makeWeather(m.weather2, S); else WD.weather2 = null;
@@ -621,7 +681,7 @@ function updateWorld(dt, T) {
     if (k >= 1) onStep();
   }
   if (!P.move && mode === 'world' && !busy && !keyHandler) { const d = heldDir(); if (d) tryMove(d); }
-  P.ch.g.position.set(P.wx, 0, P.wz);
+  P.ch.g.position.set(P.wx, 0, P.wz); animPlayer(dt, T);
   const f = P.follower;
   if (f.flipNow !== f.flip) refreshFollower();
   animFollower(f, dt, T);
