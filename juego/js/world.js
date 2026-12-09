@@ -486,6 +486,7 @@ function tryMove(dir) {
   const w = WD.map.warps[nx + ',' + ny];
   if (w && !isBlocked(nx, ny)) {
     if (!G.flags.starter && WD.map.id === 'veloria') { runEvent(async () => { await say('MAMÁ: ¡Espera, cariño! No salgas del pueblo sin un Auralis. La Investigadora Nara te espera en el laboratorio.'); }); return; }
+    if (w.need && !w.need()) { runEvent(async () => { for (const l of [].concat(typeof w.msg === 'function' ? w.msg() : w.msg)) await say(l); }); return; }
     startStep(nx, ny); P.move.warp = w; return;
   }
   if (isBlocked(nx, ny)) { if (!P.bumpT || performance.now() - P.bumpT > 300) { sfx('bump'); P.bumpT = performance.now(); } return; }
