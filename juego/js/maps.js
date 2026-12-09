@@ -13,7 +13,7 @@ function defMap(id, meta, build) {
     npc(o) { m.npcs.push(Object.assign({ dir: 'down' }, o)); },
     obj(o) { m.objs.push(o); },
     sign(x, y, text) { m.objs.push({ type: 'sign', x, y, text }); },
-    warp(x, y, to, tx, ty, dir) { m.warps[x + ',' + y] = { to, x: tx, y: ty, dir }; },
+    warp(x, y, to, tx, ty, dir, extra) { m.warps[x + ',' + y] = Object.assign({ to, x: tx, y: ty, dir }, extra); },
     building(b) { m.buildings.push(b); },
     trigger(t) { m.triggers.push(t); },
   };
@@ -74,7 +74,7 @@ defMap('bosque', { name: 'BOSQUE SUSURRO', sub: 'Entorno natural', w: 26, h: 30,
   a.npc({ id: 'b_bug', x: 9, y: 8, look: 'bug', dir: 'up', sight: 3, trainer: { name: 'CAZABICHOS TEO', team: [['leafu', 5], ['veylo', 5]], money: 160, intro: '¡Eh! ¡Este bosque es mi territorio de caza!', lose: '¡Mis Auralis se han escapado volando!', after: 'El Bosque Susurro está lleno de Leafu. ¡Son difíciles de ver entre la hierba!' } });
   a.npc({ id: 'b_ranger', x: 15, y: 12, look: 'ranger', dir: 'down', sight: 3, trainer: { name: 'GUARDABOSQUES IRIA', team: [['bublo', 6], ['leafu', 7]], money: 220, intro: 'Protejo este bosque. ¡Demuéstrame que eres de fiar!', lose: 'Tienes buen corazón... y buenos Auralis.', after: 'La roca agrietada del oeste esconde algo. Un Auralis de Tierra podría romperla.' } });
   a.npc({ id: 'kael2', x: 11, y: 3, look: 'kael', dir: 'down', sight: 3, cond: () => !G.defeated.kael2, hideAfter: 1,
-    trainer: { name: 'KAEL', team: 'kael2', money: 400, intro: '¡Te estaba esperando! He entrenado en la Cumbre. ¡Mira lo fuerte que soy ahora!', lose: 'Grr... ¡Otra vez! Está bien, me voy a la cumbre a entrenar más.', win: '¡Ja! ¡Vuelve cuando estés a mi altura!', music: 'trainer' } });
+    trainer: { name: 'KAEL', team: 'kael2', money: 400, intro: '¡Te estaba esperando! He entrenado en este bosque. ¡Mira lo fuerte que soy ahora!', lose: 'Grr... ¡Otra vez! Está bien, me voy a la cumbre a entrenar más.', win: '¡Ja! ¡Vuelve cuando estés a mi altura!', music: 'trainer' } });
 });
 
 /* ---------------- CUMBRE TORMENTA ---------------- */
@@ -97,8 +97,55 @@ defMap('cumbre', { name: 'CUMBRE TORMENTA', sub: 'Cielos tormentosos', w: 24, h:
   a.sign(13, 27, 'CUMBRE TORMENTA\nLas corrientes de aire te llevarán al otro lado.');
   a.sign(15, 10, 'Corriente de aire descendente →');
   for (const x of [11, 12]) a.warp(x, 29, 'bosque', x, 2, 'down');
+  // Paso hacia las Ruinas del Despertar (se abre con 4 emblemas)
+  a.R(16, 0, 2, 5, 'P');
+  a.sign(15, 3, '↑ RUINAS DEL DESPERTAR\nSolo los Viajeros con 4 emblemas del Domo pueden cruzar el sello.');
+  const ruinGate = { need: () => Object.keys(G.emblems).length >= 4,
+    msg: () => [`Un sello de aura antiguo bloquea el paso. Brilla débilmente... (${Object.keys(G.emblems).length}/4 emblemas)`] };
+  for (const x of [16, 17]) a.warp(x, 0, 'ruinas', x - 5, 24, 'up', ruinGate);
   a.npc({ id: 'c_hiker', x: 9, y: 17, look: 'hiker', dir: 'up', sight: 2, trainer: { name: 'MONTAÑERO BRUNO', team: [['brakos', 13], ['brakos', 14]], money: 420, intro: '¡Las montañas forjan Auralis de piedra!', lose: '¡Me has dejado más plano que una llanura!', after: 'Si llevas un Auralis de Tierra, prueba a romper las rocas agrietadas.' } });
   a.npc({ id: 'c_scholar', x: 18, y: 7, look: 'scholar', dir: 'left', sight: 3, trainer: { name: 'EXPLORADORA NOA', team: [['zappik', 14], ['veylo', 15]], money: 480, intro: 'Estudio las tormentas de la cumbre. ¡Tus Auralis serán mi experimento!', lose: 'Fascinante... Tu vínculo con ellos es más fuerte que cualquier rayo.', after: 'El altar de la cumbre reacciona al aura. Dicen que allí empezó el Despertar.' } });
+});
+
+/* ---------------- RUINAS DEL DESPERTAR (zona de nivel alto, antes del Maestro) ---------------- */
+defMap('ruinas', { name: 'RUINAS DEL DESPERTAR', sub: 'Donde todo comenzó', w: 24, h: 26, biome: 'stone', music: 'wild', weather: 'aura',
+  sky: ['#4a3a6a', '#d8b8e0'], fog: [14, 32], sun: 0xffe0c0, sunI: .7,
+  encounters: [['brakos', 16, 19, 18], ['zappik', 16, 19, 18], ['veylo', 16, 19, 18], ['leafu', 16, 18, 14], ['bublo', 16, 18, 14], ['flamiki', 16, 18, 10],
+    ['brakonar', 19, 20, 2], ['zapprion', 19, 20, 2], ['veylaris', 19, 20, 2], ['leafaria', 19, 20, 2], ['bublorn', 19, 20, 2], ['flamikora', 19, 20, 2]] }, (a, m) => {
+  a.R(0, 0, 24, 1, 'C'); a.R(0, 25, 24, 1, 'C'); a.R(0, 0, 1, 26, 'C'); a.R(23, 0, 1, 26, 'C');
+  a.R(11, 25, 2, 1, 'P');
+  // caminos
+  a.R(11, 17, 2, 8, 'P'); a.R(4, 16, 16, 2, 'P'); a.R(4, 8, 2, 8, 'P'); a.R(18, 8, 2, 8, 'P'); a.R(4, 7, 16, 2, 'P'); a.R(11, 2, 2, 5, 'P');
+  // hierba alta
+  a.R(6, 18, 5, 5, 'G'); a.R(14, 19, 6, 4, 'G'); a.R(7, 10, 10, 5, 'G'); a.R(2, 2, 7, 4, 'G'); a.R(15, 2, 7, 4, 'G');
+  // columnas y piedras de las ruinas
+  [[2, 9], [2, 13], [21, 9], [21, 13], [8, 24], [15, 24], [9, 1], [14, 1], [2, 18], [21, 18]].forEach(([x, y]) => a.set(x, y, 'C'));
+  [[3, 21], [20, 23], [6, 9], [17, 15], [1, 6], [22, 6]].forEach(([x, y]) => a.set(x, y, 'r'));
+  a.R(6, 23, 1, 1, 'f'); a.R(17, 18, 2, 1, 'f');
+  // objetos
+  a.obj({ type: 'fountain', x: 21, y: 21, w: 1, h: 1, small: 1 });
+  a.obj({ type: 'crystal', x: 2, y: 11, item: 'superpocion', n: 3, lore: 'Un cristal violeta, idéntico al del Altar del Despertar. Late muy despacio.' });
+  a.obj({ type: 'statue', x: 9, y: 3, mon: 'veylo', text: 'Una estatua erosionada. La inscripción dice: "El primer Auralis que despertó voló sobre la isla durante siete días".' });
+  a.obj({ type: 'statue', x: 14, y: 3, mon: 'brakos', text: 'Una estatua cubierta de musgo: "La roca recuerda lo que el viento olvida".' });
+  a.obj({ type: 'item', x: 21, y: 3, item: 'superball', n: 2 }); a.obj({ type: 'item', x: 5, y: 20, item: 'revivir', n: 1 });
+  a.obj({ type: 'item', x: 16, y: 12, item: 'potenciador', n: 1 });
+  a.sign(13, 23, 'RUINAS DEL DESPERTAR\nAquí despertaron los primeros Auralis hace cien años.');
+  for (const x of [11, 12]) a.warp(x, 25, 'cumbre', x + 5, 1, 'down');
+  // entrenadores de nivel alto
+  a.npc({ id: 'r_arq', x: 5, y: 12, look: 'scholar', dir: 'right', sight: 3, trainer: { name: 'ARQUEÓLOGO DARIO', team: [['brakos', 18], ['brakonar', 20]], money: 900,
+    intro: '¡Cuidado! ¡No pises los fósiles! ...Bueno, ya que estás aquí, ¡combatamos!', lose: 'Tu Auralis es más duro que estas piedras milenarias.', after: 'Las estatuas del fondo cuentan cómo empezó el Despertar. Léelas.' } });
+  a.npc({ id: 'r_acro', x: 18, y: 12, look: 'girl', dir: 'left', sight: 3, trainer: { name: 'ACRÓBATA ELIA', team: [['veylo', 19], ['zapprion', 20]], money: 950,
+    intro: '¡Salto de columna en columna! ¿Podrás seguirme el ritmo?', lose: '¡Me has hecho perder el equilibrio!', after: 'A veces aparecen Auralis ya Despertados entre la hierba. ¡Son muy difíciles de capturar!' } });
+  a.npc({ id: 'r_vet', x: 12, y: 8, look: 'ranger', dir: 'down', sight: 2, trainer: { name: 'VETERANA ROSA', team: [['bublorn', 20], ['leafaria', 21], ['flamikora', 21]], money: 1300,
+    intro: 'Llegué a enfrentarme al Maestro hace veinte años. Si no puedes conmigo, no podrás con él.', lose: 'Ese vínculo... sí, estás preparado para el Maestro.', after: 'El Maestro usa seis Auralis Despertados. Lleva Polvos Vitales y Superpociones.' } });
+  // misión secundaria: la Guardiana de las Ruinas
+  a.npc({ id: 'r_keeper', x: 12, y: 2, look: 'cefiro', dir: 'down', talk: () => {
+    if (G.flags.ruinQuest) return ['GUARDIANA DE LAS RUINAS: El aura de tus Auralis brilla con fuerza. Que el Despertar te acompañe.'];
+    const aw = G.party.find(p => SPECIES[p.id].awake);
+    if (!aw) return ['GUARDIANA DE LAS RUINAS: Custodio este lugar desde hace décadas.', 'GUARDIANA DE LAS RUINAS: Tráeme un Auralis Despertado en tu equipo y te entregaré algo que guardaban los antiguos.'];
+    G.flags.ruinQuest = 1; G.bag.revivir = (G.bag.revivir || 0) + 2; G.bag.superpocion = (G.bag.superpocion || 0) + 3; sfx('item'); save();
+    return [`GUARDIANA DE LAS RUINAS: ¡Ese ${aw.n}...! Su aura es igual que la de las leyendas.`, 'GUARDIANA DE LAS RUINAS: Toma. Los antiguos lo guardaban para quien completara el Despertar.', '¡Recibes 2 Polvos Vitales y 3 Superpociones!'];
+  } });
 });
 
 /* ---------------- LAGO ESPEJO ---------------- */
@@ -180,7 +227,8 @@ defMap('domo', { name: 'EL DOMO', sub: 'Arena de las seis pruebas', w: 31, h: 29
   a.npc({ id: 'd_recep', x: 12, y: 25, look: 'clerk', dir: 'right', talk: () => [
     'RECEPCIONISTA: ¡Bienvenido al Domo! Seis Guardianes custodian sus zonas, uno por cada elemento.',
     `RECEPCIONISTA: Has conseguido ${Object.keys(G.emblems).length} de 6 emblemas. ${Object.keys(G.emblems).length >= 6 ? '¡La barrera del centro se ha disuelto! El Maestro te espera.' : 'Cuando tengas los seis, la barrera de aura del centro se abrirá.'}`,
-    'RECEPCIONISTA: Consejo: empieza por la Guardiana de Tierra. El Guardián de Aire es el más duro.'] });
+    'RECEPCIONISTA: Consejo: empieza por la Guardiana de Tierra. El Guardián de Aire es el más duro.',
+    'RECEPCIONISTA: Con 4 emblemas se abre el sello de las Ruinas del Despertar, en lo alto de la Cumbre Tormenta. Allí entrenan los que quieren retar al Maestro.'] });
   a.npc({ id: 'kael3', x: 15, y: 19, look: 'kael', dir: 'down', sight: 0, cond: () => Object.keys(G.emblems).length >= 6 && !G.defeated.kael3, hideAfter: 1,
     trainer: { name: 'KAEL', team: 'kael3', money: 900, intro: '¡Por fin! Yo también tengo los seis emblemas... ¡pero solo uno de los dos se enfrentará al Maestro!', lose: '...Lo reconozco. Eres mejor que yo. Ve. Despierta Auralis.', win: '¡El Maestro es mío!', music: 'trainer' } });
 });
@@ -257,7 +305,7 @@ function teamFor(key) {
   const st = G.starter || 'leafu', rv = COUNTER[st];
   const awake = id => SPECIES[id].evo[0];
   if (key === 'kael1') return [[rv, 5]];
-  if (key === 'kael2') return [['veylo', 9], [rv, 11]];
+  if (key === 'kael2') return [['veylo', 7], [rv, 9]]; // 1.ª ruta: salvajes de Nv 3-6, no debe ser un muro
   if (key === 'kael3') return [['zappik', 18], ['brakos', 18], [awake(rv), 20]];
   return key;
 }

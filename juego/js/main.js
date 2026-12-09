@@ -138,6 +138,7 @@ const TALK = {
     await say(`INVESTIGADORA NARA: Tu Archivo tiene ${caught} de 12 registros. Los seis Auralis elementales viven en distintos lugares de la isla.`);
     await say('INVESTIGADORA NARA: Leafu y Veylo en el Bosque Susurro, Bublo y Zappik en el Lago Espejo, Flamiki y Brakos en el Cráter Ígneo... y en la Cumbre Tormenta, un poco de todo.');
     await say(`INVESTIGADORA NARA: Tienes ${Object.keys(G.emblems).length}/6 emblemas del Domo. ¡Sigue así!`);
+    if (Object.keys(G.emblems).length >= 4) await say('INVESTIGADORA NARA: Por cierto, mis lecturas detectan Auralis Despertados en las Ruinas, más allá de la Cumbre. ¡Sería un hallazgo histórico registrarlos!');
   },
   async pedestal(o) {
     if (G.starter) { await say('El pedestal está vacío.'); return; }
@@ -163,8 +164,9 @@ const TALK = {
     await say(`KAEL: Abuela Nara... digo, Investigadora Nara, ¡yo me quedo con ${SPECIES[rv].n}!`);
     const ped = WD.objs.find(p => p.type === 'pedestal' && p.mon === rv); if (ped) ped.ball.visible = false;
     await say(`KAEL: ¡${SPECIES[rv].n} tiene ventaja contra el tuyo! ¡Vamos a probarlo ahora mismo!`);
-    await battle({ trainer: { name: 'KAEL', look: 'kael', team: 'kael1', money: 200, lose: '¡¿Qué?! ¡Pero si tenía ventaja!', win: '¡Ja! ¡Lo sabía!', music: 'trainer' }, noBlackout: true });
-    await say('KAEL: Bah... Ha sido suerte. ¡Me voy a entrenar al Bosque Susurro! ¡La próxima vez te machaco!');
+    const r1 = await battle({ trainer: { name: 'KAEL', look: 'kael', team: 'kael1', money: 200, lose: '¡¿Qué?! ¡Pero si tenía ventaja!', win: '¡Ja! ¡Lo sabía!', music: 'trainer' }, noBlackout: true });
+    if (r1 === 'win') await say('KAEL: Bah... Ha sido suerte. ¡Me voy a entrenar al Bosque Susurro! ¡La próxima vez te machaco!');
+    else { await say('KAEL: ¡Te lo dije! La ventaja de tipo lo es todo.'); await say('KAEL: ¡Me voy a entrenar al Bosque Susurro! ¡A ver si para la próxima me lo pones más difícil!'); }
     await tween(300, kk => k.ch.m.material.opacity = 1 - kk); removeNpc(k);
     await say('INVESTIGADORA NARA: Kael es muy impulsivo, pero tiene talento. Será un buen rival para ti.');
     await say('INVESTIGADORA NARA: Toma, necesitarás esto para tu viaje.');

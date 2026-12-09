@@ -60,7 +60,7 @@ function setRigModel(r, i, id) {
 }
 function arenaKind() {
   const id = WD.map ? WD.map.id : 'veloria';
-  return { veloria: 'town', bosque: 'forest', lago: 'lake', crater: 'crater', cumbre: 'storm', domo: 'domo' }[id] || 'indoor';
+  return { veloria: 'town', bosque: 'forest', lago: 'lake', crater: 'crater', cumbre: 'storm', domo: 'domo', ruinas: 'ruins' }[id] || 'indoor';
 }
 const ARENA = {
   town:   { sky: ['#7ec8ff', '#e8f6ff'], ground: 0x86c95a, plat: 0xc8e89a, hemi: .85, sun: .6 },
@@ -70,6 +70,7 @@ const ARENA = {
   storm:  { sky: ['#232838', '#5a6478'], ground: 0x7a828a, plat: 0x9aa2aa, hemi: .55, sun: .4 },
   domo:   { sky: ['#0c0a18', '#2a2048'], ground: 0x3a3456, plat: 0x6a5aa8, hemi: .7, sun: .5, sunC: 0xd0c0ff },
   indoor: { sky: ['#e8eef4', '#ffffff'], ground: 0xdfe3ea, plat: 0xc8d0dc, hemi: 1, sun: .4 },
+  ruins:  { sky: ['#3a2a5a', '#e8b8a0'], ground: 0x8a8478, plat: 0xb8b0a0, hemi: .75, sun: .65, sunC: 0xffd8b0 },
 };
 function buildArenaDecor(kind) {
   const g = new THREE.Group(), r = mulberry(kind.length * 31);
@@ -93,6 +94,17 @@ function buildArenaDecor(kind) {
     for (let i = 0; i < 10; i++) { const a = -PI * .1 - i / 9 * PI * .8, p = new THREE.Mesh(new THREE.CylinderGeometry(.5, .6, 8, 8), phong(0x5a4a8a)); p.position.set(Math.cos(a) * 15, 4, Math.sin(a) * 12 - 3); g.add(p); const c = new THREE.Mesh(new THREE.OctahedronGeometry(.4, 0), new THREE.MeshBasicMaterial({ color: 0xe8c060 })); c.position.set(p.position.x, 8.4, p.position.z); g.add(c); }
     const ar = new THREE.Mesh(new THREE.RingGeometry(6.2, 6.5, 64), new THREE.MeshBasicMaterial({ color: 0xe8c060 })); ar.rotation.x = -PI / 2; ar.position.set(0, .02, -1.7); g.add(ar);
     BS.domoLight = new THREE.PointLight(0xb08cff, 1, 30); BS.domoLight.position.set(0, 6, -2); g.add(BS.domoLight);
+  } else if (kind === 'ruins') {
+    // columnas antiguas (algunas rotas) en semicírculo, cristales flotantes y montañas al fondo
+    for (let i = 0; i < 12; i++) {
+      const a = -PI * .05 - i / 11 * PI * .9, rr = 14 + r() * 4, x = Math.cos(a) * rr, z = Math.sin(a) * rr * .8 - 4, h = r() < .35 ? 1.5 + r() * 2 : 5 + r() * 2;
+      const col = new THREE.Mesh(new THREE.CylinderGeometry(.55, .65, h, 10), phong(0xc8bea8)); col.position.set(x, h / 2, z); col.castShadow = true; g.add(col);
+      const cap = new THREE.Mesh(new THREE.BoxGeometry(1.6, .35, 1.6), phong(0xb0a690)); cap.position.set(x, h + .17, z); g.add(cap);
+      if (h > 4 && i % 3 === 0) { const c = new THREE.Mesh(new THREE.OctahedronGeometry(.45, 0), new THREE.MeshBasicMaterial({ color: 0xb08cff })); c.position.set(x, h + 1.4, z); c.userData.float = h + 1.4; g.add(c); }
+    }
+    for (let i = 0; i < 9; i++) { const k = new THREE.Mesh(new THREE.DodecahedronGeometry(.4 + r() * .7, 0), phong(0x9a9286)); k.position.set(-14 + r() * 28, .3, -6 - r() * 8); k.castShadow = true; g.add(k); }
+    for (let i = 0; i < 5; i++) { const mtn = new THREE.Mesh(new THREE.ConeGeometry(9 + r() * 4, 11 + r() * 6, 6), phong(0x6a5a7a)); mtn.position.set(-30 + i * 15, 4, -40 - r() * 6); g.add(mtn); }
+    const glow = new THREE.PointLight(0xb08cff, .9, 26); glow.position.set(0, 5, -6); g.add(glow);
   } else if (kind === 'indoor') {
     const wall = new THREE.Mesh(new THREE.PlaneGeometry(60, 20), lambert(0xe8f0f8)); wall.position.set(0, 10, -16); g.add(wall);
     for (let i = 0; i < 8; i++) { const m = new THREE.Mesh(new THREE.BoxGeometry(1.6, 3.2, 1), phong(0xc8d0dc)); m.position.set(-12 + i * 3.4, 1.6, -14); g.add(m); const s = new THREE.Mesh(new THREE.PlaneGeometry(1, .6), new THREE.MeshBasicMaterial({ color: 0x3a8a5a })); s.position.set(-12 + i * 3.4, 2.2, -13.45); g.add(s); }
@@ -107,7 +119,7 @@ function setArena(kind) {
   BS.ground.material.color.setHex(A.ground); BS.plats.forEach(p => p.top.material.color.setHex(A.plat));
   BS.hemi.intensity = A.hemi; BS.sun.intensity = A.sun; BS.sun.color.setHex(A.sunC || 0xffffff);
   if (BS.weather) { BS.scene.remove(BS.weather.pts); BS.weather = null; }
-  const wk = { forest: 'leaves', crater: 'embers', storm: 'rain', domo: 'aura', lake: 'sparkle', town: 'petals' }[kind];
+  const wk = { forest: 'leaves', crater: 'embers', storm: 'rain', domo: 'aura', lake: 'sparkle', town: 'petals', ruins: 'aura' }[kind];
   if (wk && OPT.particles) BS.weather = makeWeather(wk, BS.scene);
   BS.kind = kind;
 }
@@ -172,8 +184,10 @@ async function fxAura(r, col, up = true) {
   await tween(700, k => ps.forEach(p => { const rad = r.size * .4; p.s.position.set(c.x + Math.cos(p.a + k * 4) * rad, c.y + (up ? (p.h + k) : (1 - k + p.h)) * r.size * .6, c.z + Math.sin(p.a + k * 4) * rad * .6); p.s.material.opacity = Math.sin(k * PI); p.s.scale.setScalar(.35); }));
   ps.forEach(p => kill(p.s));
 }
-let bShakeAmt = 0, bShakeEnd = 0;
+let bShakeAmt = 0, bShakeEnd = 0, bKick = 0;
 function shakeBattle(a, ms) { bShakeAmt = a; bShakeEnd = performance.now() + ms; }
+// "golpe de cámara": cierra el plano un instante para dar peso a los impactos
+function camKick(a) { bKick = Math.max(bKick, a); }
 function damagePopup(r, txt, cls = '') {
   const v = centerOf(r).add(new THREE.Vector3(0, r.size * .3, 0)).project(BS.cam);
   const d = document.createElement('div'); d.className = 'dmg ' + cls; d.textContent = txt;
@@ -189,6 +203,7 @@ function drawHud(i, m, hp = m.hp, showXp = true) {
   el.querySelector('.lv').textContent = 'Nv' + m.lv;
   el.querySelector('.tys').innerHTML = SPECIES[m.id].t.map(t => `<i style="background:${TYPES[t].c}" title="${t}"></i>`).join('');
   const p = Math.max(0, hp / m.maxhp), bar = el.querySelector('.hpb i'); bar.style.width = p * 100 + '%'; bar.style.background = hpCol(p);
+  el.classList.toggle('low', p > 0 && p <= .2); // la barra parpadea con PS bajos
   const hn = el.querySelector('.hpn'); if (hn) hn.textContent = `${Math.ceil(Math.max(0, hp))}/${m.maxhp}`;
   const xb = el.querySelector('.xpb'); if (xb) { xb.style.visibility = showXp ? 'visible' : 'hidden'; xb.querySelector('i').style.width = xpFrac(m) * 100 + '%'; }
 }
@@ -222,7 +237,8 @@ async function sendOut(i, m) {
 async function recall(i) { const r = BS.rigs[i], b = r.m.scale.x; await tween(260, k => { r.m.scale.setScalar(Math.max(.01, b * (1 - k))); r.m.material.color.setScalar(1 + 3 * k); }); r.g.visible = false; r.m.material.color.setScalar(1); }
 async function faintAnim(i) { const r = BS.rigs[i]; sfx('faint'); r.aura.visible = false; r.shield.visible = false; await tween(520, k => { r.bob.position.y = -k * 3; r.m.material.opacity = 1 - k; }); r.g.visible = false; r.bob.position.y = 0; r.m.material.opacity = 1; }
 async function hitFlash(i, crit) {
-  const r = BS.rigs[i]; sfx(crit ? 'crit' : 'hit'); shakeBattle(crit ? .25 : .1, 250);
+  const r = BS.rigs[i]; sfx(crit ? 'crit' : 'hit'); shakeBattle(crit ? .25 : .1, 250); camKick(crit ? 5 : 2.5);
+  if (crit) await sleep(90); // pausa de impacto en los críticos
   for (let k = 0; k < 4; k++) { r.m.visible = k % 2 === 1; r.g.position.x = r.pos.x + (k % 2 ? .14 : -.14); await sleep(65); }
   r.m.visible = true; r.g.position.x = r.pos.x;
 }
@@ -265,7 +281,7 @@ async function battle(opt) {
     // 1) elegir acciones
     const acts = [];
     for (const s of sides) {
-      if (s.v.fly === 1) { acts.push({ type: 'move', mv: { id: 'vuelo', pp: 99, forced: 1 } }); continue; }
+      if (s.v.fly === 1) { acts.push({ type: 'move', mv: { id: 'vuelo', pp: 99, forced: 1 }, mon: s.active }); continue; }
       if (s.ctrl === 'human') {
         if (pvp) { await say(`Turno de ${s.name}. (El otro jugador no mira...)`, { auto: 0 }); }
         const a = await chooseAction(s); if (a.type === 'run' && a.done) { result = a.result; break; }
@@ -289,7 +305,7 @@ async function battle(opt) {
     }
     if (result) break;
     // 3) ataques por prioridad y velocidad
-    const order = [0, 1].filter(i => acts[i].type === 'move').map(i => ({ i, mv: acts[i].mv, pri: MOVES[acts[i].mv.id].pri || 0, spd: effSpd(sides[i]) }));
+    const order = [0, 1].filter(i => acts[i].type === 'move').map(i => ({ i, mv: acts[i].mv, mon: acts[i].mon || sides[i].active, pri:MOVES[acts[i].mv.id].pri || 0, spd: effSpd(sides[i]) }));
     order.sort((a, b) => b.pri - a.pri || b.spd - a.spd || (Math.random() - .5));
     const acted = new Set();
     for (const o of order) {
@@ -513,7 +529,7 @@ async function checkFaints() {
       BT.fought = new Set([S[0].active]);
     } else {
       setDialog(BT.pvp ? `${s.name}: elige tu siguiente Auralis.` : 'Elige tu siguiente Auralis.');
-      let k; while (true) { k = await choose(s.team.map(monRow), { cls: 'm-list', title: 'EQUIPO' }); if (s.team[k].hp > 0) break; await say('¡No le quedan fuerzas para luchar!'); }
+      let k; while (true) { k = await choose(s.team.map(monRow), { cls: 'm-list', title: 'EQUIPO', start: Math.max(0, s.team.findIndex(t => t.hp > 0)) }); if (s.team[k].hp > 0) break; await say('¡No le quedan fuerzas para luchar!'); }
       s.active = s.team[k]; s.v = newVol(); if (i === 0) BT.fought.add(s.active);
       await say(BT.pvp ? `${s.name} envía a ${s.active.n}.` : `¡Adelante, ${s.active.n}!`, { auto: 350 }); await sendOut(i, s.active); drawHud(i, s.active, undefined, !BT.pvp && i === 0);
     }
@@ -604,6 +620,9 @@ async function awaken(m) {
 async function endBattle(result, opt, prevMode) {
   const T = opt.trainer; clearMenus(); $('#mvinfo').classList.add('hidden');
   let blackout = false;
+  // tu Auralis celebra la victoria con dos saltitos
+  const me = BS.rigs[0];
+  if (result === 'win' && !opt.pvp && me.g.visible) { const y0 = me.pos.y; await tween(560, k => me.g.position.y = y0 + Math.abs(Math.sin(k * PI * 2)) * .45); me.g.position.y = y0; }
   if (opt.pvp) {
     sfx('victory'); await say(`¡${result === 'win' ? 'JUGADOR 1' : 'JUGADOR 2'} gana el duelo!`);
   } else if (result === 'win' && T) {
@@ -646,6 +665,8 @@ function updateBattle(dt, T) {
   BS.cam.position.x += (Math.sin(T * .35) * .4 - BS.cam.position.x) * .05;
   if (performance.now() < bShakeEnd) { BS.cam.position.x += (Math.random() - .5) * bShakeAmt; BS.cam.position.y += (Math.random() - .5) * bShakeAmt * .5; }
   BS.cam.lookAt(0, 1.05, -1.5);
+  if (bKick > .01 || BS.cam.fov !== 36) { bKick *= Math.pow(.004, dt); BS.cam.fov = 36 - bKick; if (bKick <= .01) { bKick = 0; BS.cam.fov = 36; } BS.cam.updateProjectionMatrix(); }
+  const ar = BS.kind && BS.arenas[BS.kind]; if (ar && BS.kind === 'ruins') ar.children.forEach((c, k) => { if (c.userData.float) { c.position.y = c.userData.float + Math.sin(T * 1.4 + k) * .25; c.rotation.y = T * .8 + k; } });
   if (BS.weather) BS.weather.update(dt, 0, -2, T);
   if (BS.kind === 'storm' && Math.random() < dt * .1) { $('#flash').style.opacity = .4; setTimeout(() => { $('#flash').style.opacity = 0; sfx('thunder'); }, 90); }
   if (BS.lavaPlane) BS.lavaPlane.material.color.setHSL(.04, .9, .45 + Math.sin(T * 2) * .05);
