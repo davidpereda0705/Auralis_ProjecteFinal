@@ -172,6 +172,7 @@ const LOOKS = {
   bug:     { skin: '#f6d0a8', hair: '#2a2a2a', hat: '#3b9a3b', hatB: '#2b7a2b', shirt: '#9ccc3c', shirt2: '#fff', pants: '#6b4a2a', shoes: '#444' },
   ranger:  { skin: '#e8b48a', hair: '#5a3a1a', hat: '#4a6a3a', hatB: '#3a5a2a', shirt: '#6a8a4a', shirt2: '#c8b070', pants: '#4a3a2a', shoes: '#222' },
   scholar: { skin: '#f6d0a8', hair: '#aaa', shirt: '#6a4a8a', shirt2: '#d8c070', pants: '#3a2a4a', shoes: '#222', coat: 1, glasses: 1 },
+  sage:    { skin: '#efc8a2', hair: '#e6e6ea', shirt: '#6a4a8a', shirt2: '#d8c070', pants: '#3a2a4a', shoes: '#222', coat: 1, beard: 1 },
   // Guardianes del Domo y Maestro
   petra:   { skin: '#c98d62', hair: '#6a4a2a', shirt: '#8a6a4a', shirt2: '#d0a060', pants: '#4a3a2a', shoes: '#222', long: 1 },
   maren:   { skin: '#e2b088', hair: '#1a5a9a', shirt: '#2a7ad8', shirt2: '#bfe4ff', pants: '#1a3a6a', shoes: '#222' },

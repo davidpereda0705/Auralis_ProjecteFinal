@@ -356,8 +356,7 @@ function makeRig(m) {
   return m;
 }
 /* ---------- personajes importantes en 3D (assets/models/npc_<look>.glb, creados con crear-personajes.py) ---------- */
-const NPC_SCALE = { nara: .97, master: 1.02, kid: .78, girl: .94, old: .94 }; // altura respecto al explorador
-const NPC_SOLO_EXTERIOR = ['old', 'girl', 'fisher', 'ranger', 'kid', 'bug', 'hiker', 'scholar', 'swimmer']; // en interiores siguen en 2D
+const NPC_SCALE = { nara: .97, master: 1.02, kid: .78, girl: .94, old: .94, sage: .97 }; // altura respecto al explorador
 // Copia de un modelo con esqueleto: cada copia lleva sus propios huesos y materiales
 function cloneRigged(src) {
   const c = src.clone(true), bones = {}, mats = new Map();
@@ -376,7 +375,6 @@ function cloneRigged(src) {
   return c;
 }
 function attachNpcModel(ch) {
-  if (WD.map.interior && NPC_SOLO_EXTERIOR.includes(ch.look)) return;
   const base = MODEL['npc_' + ch.look]; if (!base) return; // sin modelo 3D se queda el sprite
   const m = makeRig(cloneRigged(base));
   m.scale.setScalar(PLAYER_HEIGHT * (NPC_SCALE[ch.look] || 1));
@@ -562,8 +560,6 @@ function buildWorld(id) {
     const n = Object.assign({}, n0); n.dir0 = n.dir; n.wx = n.x; n.wz = n.y; n.timer = 2 + Math.random() * 3; n.home = [n.x, n.y];
     n.visible = !n.cond || n.cond(); if (n.hideAfter && n.trainer && G.defeated[n.id]) n.visible = false;
     n.ch = makeChar(n.look); n.ch.dir = n.dir; setTex(n.ch); n.ch.g.visible = n.visible; n.ch.g.position.set(n.x, 0, n.y);
-    // NPC de casas y edificios: modelo de interior si tiene uno propio o si no tiene modelo con esqueleto
-    if (INTERIOR_3D.has(id) && (NPC_BLENDER[n.id] || !n.ch.model)) attachInteriorModel(n);
     WD.npcs.push(n);
   });
   WD.emote = emoteMesh('!'); WD.emoteQ = emoteMesh('?'); S.add(WD.emote, WD.emoteQ);
@@ -765,7 +761,7 @@ function updateWorld(dt, T) {
       }
     }
     n.ch.g.position.set(n.wx, 0, n.wz);
-    if (n.ch.model) (n.ch.interior3d ? animNpc3d : animNpc)(n, dt, T);
+    if (n.ch.model) animNpc(n, dt, T);
   }
   WD.dyn.forEach(fn => fn(T));
   if (WD.waterTex) WD.waterTex.offset.set((T * .05) % 1, (T * .02) % 1);

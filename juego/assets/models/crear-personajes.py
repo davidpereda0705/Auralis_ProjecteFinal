@@ -415,6 +415,9 @@ def emblem(B, M, shape='disc', side=1):
         bind(ellipsoid('Hoja', p, (.018, .007, .034), M, rot=Matrix.Rotation(.5, 4, 'Y')), 'chest')
     elif shape == 'rock':
         bind(ellipsoid('Roca', p, (.03, .01, .025), M, seg=6, ring=4), 'chest')
+    elif shape == 'cross':
+        bind(ellipsoid('CruzH', p, (.026, .007, .009), M), 'chest')
+        bind(ellipsoid('CruzV', p, (.009, .007, .026), M), 'chest')
     elif shape == 'wind':
         for i in range(3):
             bind(ring(f'Viento{i}', p + Vector((0, 0, (i - 1) * .018)), .022 - i * .004, .006, .004, M), 'chest')
@@ -547,6 +550,52 @@ def swim_goggles(B, frame, lens):
         c = Vector((hc.x + s * .055, hc.y - hr.y * 1.12, z + .012))
         bind(ellipsoid(f'GafasNadar{s}', c, (.042, .02, .03), lens), 'head')
 
+# ------------------------------------------------------------------ piezas de los personajes de los interiores
+def nurse_cap(B, M, cross):
+    """Cofia de enfermera con una cruz delante."""
+    hc, hr = B['hc'], B['hr']
+    c = hc + Vector((0, -hr.y * .12, hr.z * .97))
+    rot = Matrix.Rotation(math.radians(-18), 4, 'X')
+    bind(ellipsoid('Cofia', c, (hr.x * .58, hr.y * .38, .05), M, rot=rot), 'head')
+    p = c + Vector((0, -hr.y * .36, .012))
+    bind(ellipsoid('CofiaCruzH', p, (.024, .006, .008), cross), 'head')
+    bind(ellipsoid('CofiaCruzV', p, (.008, .006, .024), cross), 'head')
+
+def apron(B, M, tag):
+    """Delantal de tendero: peto sobre la camiseta, falda por delante, tirantes y chapa."""
+    global B_SHIRT_MIN_Y
+    cmn, cmx = B['shirt']; pmn, pmx = B['pant']
+    cx, cy = (cmn.x + cmx.x) / 2, (cmn.y + cmx.y) / 2
+    B_SHIRT_MIN_Y = cmn.y - .012
+    top = cmx.z - .1
+    ob = inflate_copy(bpy.data.objects['Camiseta'], 'Delantal', .02, M)
+    delete_faces(ob, lambda c: c.y > cy - .02 or c.z > top or abs(c.x - cx) > .12)
+    s = ob.modifiers.new('grosor', 'SOLIDIFY'); s.thickness = .005; s.offset = 1
+    bind(ob)
+    # falda del delantal (solo por delante)
+    z0, z1 = cmn.z + .07, .5
+    rx, ry = (pmx.x - pmn.x) / 2 * 1.03 + .03, (pmx.y - pmn.y) / 2 * .55 + .065
+    bm = bmesh.new(); seg, rows = 20, 4; grid = []
+    for j in range(rows + 1):
+        t = j / rows; z = z0 + (z1 - z0) * t; k = 1 + .12 * t
+        grid.append([bm.verts.new((cx + math.sin(a) * rx * k, cy - math.cos(a) * ry * k, z))
+                     for a in [math.radians(-68 + 136 * i / seg) for i in range(seg + 1)]])
+    for j in range(rows):
+        for i in range(seg):
+            bm.faces.new((grid[j][i], grid[j + 1][i], grid[j + 1][i + 1], grid[j][i + 1]))
+    bm.normal_update()
+    sk = new_obj('DelantalFalda', bm, M)
+    s = sk.modifiers.new('grosor', 'SOLIDIFY'); s.thickness = .006; s.offset = 0
+    bind(sk, 'hips')
+    bind(ellipsoid('DelantalBolsillo', Vector((cx, cy - ry * 1.07 - .006, z0 - .1)), (.07, .006, .045), M), 'hips')
+    # tirantes al cuello y chapa con el nombre
+    for sd in (-1, 1):
+        a = Vector((cx + sd * .1, front_y(cx + sd * .1, top - .01, .04) - .02, top - .01))
+        b = Vector((cx + sd * .055, cy - .02, cmx.z + .03))
+        bind(capsule(f'DelantalTirante{sd}', a, b, .008, M), 'chest')
+    x, z = cx + .06, top - .05
+    bind(ellipsoid('Chapa', Vector((x, front_y(x, z) - .024, z)), (.025, .005, .013), tag), 'chest')
+
 # ------------------------------------------------------------------ personajes
 def paint(L):
     recolor('Piel', L['skin'], rough=.55)
@@ -662,6 +711,25 @@ CHARS = {
                     build=lambda B, M: (hair_cap(B, M['hair']), bangs(B, M['hair'], n=6, length=.05, side_sweep=.02), ponytail(B, M['hair']),
                                         swim_goggles(B, M['frame'], M['lens']), barefoot(), bare_legs(B, M['skin'], above_knee=.17),
                                         collar(B, M['shirt2']), belt(B, M['shirt2']))),
+    # ---------- personajes de los interiores (santuario y tienda) ----------
+    # Enfermera del santuario: melena rosa con moño, cofia, uniforme blanco con ribetes turquesa
+    'nurse': dict(skin='#f6d0a8', hair='#e07aa0', shirt='#ffffff', shirt2='#5fc8a8', pants='#ffffff', shoes='#dddddd', iris='#8a3a6a',
+                  build=lambda B, M: (hair_cap(B, M['hair']), bangs(B, M['hair'], n=7, length=.06, side_sweep=.01), long_hair(B, M['hair'], bottom=1.2),
+                                      bun(B, M['hair'], up=.45, back=.85), nurse_cap(B, M['shirt'], M['shirt2']),
+                                      sleeves(B, M['shirt'], long=False, cuff=M['shirt2']), collar(B, M['shirt2']),
+                                      tail(B, M['shirt'], bottom=.55, flare=1.3, gap_deg=0, name='Falda'), belt(B, M['shirt2']),
+                                      emblem(B, M['shirt2'], 'cross'))),
+    # Dependiente de la tienda: gorra azul, bigote, camisa azul arremangada y delantal blanco
+    'clerk': dict(skin='#e2b088', hair='#333333', hat='#3d8fe0', shirt='#3d8fe0', shirt2='#ffffff', pants='#333333', shoes='#222222', iris='#3a2a1a',
+                  build=lambda B, M: (hair_cap(B, M['hair']), cap(B, M['hat']), mustache(B, M['hair']),
+                                      sleeves(B, M['shirt'], long=False, cuff=M['shirt2']), collar(B, M['shirt2']), belt(B, M['leather']),
+                                      apron(B, M['shirt2'], M['gold']))),
+    # Sabio del santuario: calvo con melena y barba blancas, túnica morada con ribetes dorados
+    'sage': dict(skin='#efc8a2', hair='#e6e6ea', shirt='#6a4a8a', shirt2='#d8c070', pants='#3a2a4a', shoes='#222222', iris='#6a4a8a', coat=1,
+                 build=lambda B, M: (hair_cap(B, M['hair'], front=.55), long_hair(B, M['hair'], bottom=1.3, sides=False), beard(B, M['hair']),
+                                     jacket(B, M['shirt'], gap=.03), sleeves(B, M['shirt'], cuff=M['shirt2'], extra=.025),
+                                     tail(B, M['shirt'], bottom=.1, flare=1.45, gap_deg=12, name='Tunica'), belt(B, M['shirt2']),
+                                     emblem(B, M['gold'], 'disc'))),
 }
 
 def build(cid):
