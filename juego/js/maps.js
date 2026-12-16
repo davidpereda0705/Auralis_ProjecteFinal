@@ -285,7 +285,7 @@ defMap('santuario', { name: 'SANTUARIO DE AURA', w: 13, h: 10, interior: 1, fill
   a.obj({ type: 'pc', x: 11, y: 3, text: 'pc' });
   a.obj({ type: 'sofa', x: 1, y: 6, w: 2 }); a.obj({ type: 'plant', x: 1, y: 8 }); a.obj({ type: 'plant', x: 11, y: 8 });
   a.npc({ id: 'nurse', x: 6, y: 2, look: 'nurse', dir: 'down', talk: 'heal' });
-  a.npc({ id: 's_old', x: 10, y: 6, look: 'scholar', dir: 'left', talk: () => ['SABIO: Este santuario se construyó sobre una corriente de aura pura.', 'SABIO: A nivel 16, los Auralis Despiertan. Su aura se vuelve visible... y su fuerza, enorme.'] });
+  a.npc({ id: 's_old', x: 10, y: 6, look: 'sage', dir: 'left', talk: () => ['SABIO: Este santuario se construyó sobre una corriente de aura pura.', 'SABIO: A nivel 16, los Auralis Despiertan. Su aura se vuelve visible... y su fuerza, enorme.'] });
   a.warp(6, 9, 'veloria', 5, 11, 'down');
 });
 defMap('tienda', { name: 'TIENDA DE VELORIA', w: 11, h: 9, interior: 1, fill: '=', music: 'home', wall: 0xfff6e8, wallTop: '#d8c0a0', sky: ['#000', '#000'] }, (a, m) => {
