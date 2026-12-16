@@ -356,7 +356,8 @@ function makeRig(m) {
   return m;
 }
 /* ---------- personajes importantes en 3D (assets/models/npc_<look>.glb, creados con crear-personajes.py) ---------- */
-const NPC_SCALE = { nara: .97, master: 1.02 }; // altura respecto al explorador
+const NPC_SCALE = { nara: .97, master: 1.02, kid: .78, girl: .94, old: .94 }; // altura respecto al explorador
+const NPC_SOLO_EXTERIOR = ['old', 'girl', 'fisher', 'ranger', 'kid', 'bug', 'hiker', 'scholar', 'swimmer']; // en interiores siguen en 2D
 // Copia de un modelo con esqueleto: cada copia lleva sus propios huesos y materiales
 function cloneRigged(src) {
   const c = src.clone(true), bones = {}, mats = new Map();
@@ -375,6 +376,7 @@ function cloneRigged(src) {
   return c;
 }
 function attachNpcModel(ch) {
+  if (WD.map.interior && NPC_SOLO_EXTERIOR.includes(ch.look)) return;
   const base = MODEL['npc_' + ch.look]; if (!base) return; // sin modelo 3D se queda el sprite
   const m = makeRig(cloneRigged(base));
   m.scale.setScalar(PLAYER_HEIGHT * (NPC_SCALE[ch.look] || 1));

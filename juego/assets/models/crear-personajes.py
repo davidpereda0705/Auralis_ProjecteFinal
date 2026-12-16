@@ -432,12 +432,120 @@ def pauldron(B, M, side='L'):
 
 def decimate(lim=600, special={'Cabeza': 1800, 'Cuerpo': 1100, 'PeloCasco': 1100, 'Camiseta': 700,
                                'Brillo': 60, 'Pupila': 120, 'Iris': 200, 'Esclera': 220, 'Pestana': 260, 'Ceja': 150, 'Oreja': 260, 'Boca': 150}):
-    for o in [o for o in bpy.data.objects if o.type == 'MESH']:
+    for o in [o for o in bpy.data.objects if o.type == 'MESH' and not o.get('sin_reducir')]:
         n = len(o.data.vertices); L = special.get(o.name.split('.')[0], lim)
         if n > L:
             d = o.modifiers.new('dec', 'DECIMATE'); d.ratio = max(.05, L / n)
             bpy.context.view_layer.objects.active = o
             while o.modifiers[0] != d: bpy.ops.object.modifier_move_up(modifier='dec')
+
+# ------------------------------------------------------------------ piezas de los personajes del exterior
+def cap(B, M, visor=True, brim=0.0, high=1.0, name='Gorra'):
+    """Gorra con visera, o sombrero de ala ancha si brim > 0."""
+    hc, hr = B['hc'], B['hr']
+    z0 = .34   # altura (en la esfera) donde empieza la copa
+    bm = bmesh.new(); bmesh.ops.create_uvsphere(bm, u_segments=36, v_segments=24, radius=1)
+    bmesh.ops.delete(bm, geom=[v for v in bm.verts if v.co.z < z0], context='VERTS')
+    C = hc + Vector((0, hr.y * .06, hr.z * .08))
+    bmesh.ops.transform(bm, matrix=Matrix.Translation(C) @ Matrix.Diagonal((hr.x * 1.23, hr.y * 1.23, hr.z * 1.23 * high, 1)), verts=bm.verts)
+    ob = new_obj(name, bm, M)
+    s = ob.modifiers.new('grosor', 'SOLIDIFY'); s.thickness = .012; s.offset = -1
+    bind(ob, 'head')
+    z = C.z + hr.z * 1.23 * high * z0
+    k = math.sqrt(1 - z0 * z0) * 1.23
+    bind(ring(name + 'Banda', Vector((C.x, C.y, z + .006)), hr.x * k, hr.y * k, .011, M), 'head')
+    if brim:
+        bind(ellipsoid(name + 'Ala', Vector((C.x, C.y, z)), (hr.x * k + brim, hr.y * k + brim, .011), M, seg=36, ring=10), 'head')
+    elif visor:
+        bind(ellipsoid(name + 'Visera', Vector((C.x, C.y - hr.y * k - .025, z + .004)), (hr.x * .82, .11, .014), M), 'head')
+
+def backpack(B, M, strap, size=1.0, roll=None):
+    cmn, cmx = B['shirt']; x = (cmn.x + cmx.x) / 2
+    z = cmx.z - .19; y = cmx.y + .055 * size
+    bind(ellipsoid('Mochila', Vector((x, y, z)), (.13 * size, .085 * size, .17 * size), M, seg=12, ring=8), 'chest')
+    bind(ellipsoid('MochilaBolsillo', Vector((x, y + .07 * size, z - .05)), (.085 * size, .04, .07), strap, seg=10, ring=8), 'chest')
+    for s in (-1, 1):
+        a = Vector((x + s * .085, cmx.y - .02, cmx.z - .035))
+        b = Vector((x + s * .085, front_y(x + s * .085, cmx.z - .09, .04) - .004, cmx.z - .09))
+        c = Vector((x + s * .1, front_y(x + s * .1, cmx.z - .28, .04) - .004, cmx.z - .28))
+        bind(capsule(f'Tirante{s}', b, c, .014, strap), 'chest')
+        bind(capsule(f'TiranteAlto{s}', a, b, .014, strap), 'chest')
+    if roll:
+        bind(capsule('Esterilla', Vector((x - .13 * size, y, z + .19 * size)), Vector((x + .13 * size, y, z + .19 * size)), .048, roll), 'chest')
+
+def net(B, pole, hoop, mesh):
+    """Cazamariposas cruzado a la espalda."""
+    cmn, cmx = B['shirt']; y = cmx.y + .045
+    a = Vector((-.2, y, cmn.z - .12)); b = Vector((.19, y, cmx.z + .1))
+    bind(tube('RedPalo', a, b, .012, .012, pole, seg=8), 'chest')
+    c = b + (b - a).normalized() * .085
+    rot = Matrix.Rotation(math.pi / 2, 4, 'X')
+    bind(ring('RedAro', c, .09, .09, .01, hoop, rot=rot), 'chest')
+    for i, k in enumerate((-.045, 0, .045)):
+        h = math.sqrt(.09 ** 2 - k ** 2)
+        bind(tube(f'RedH{i}', c + Vector((-h, 0, k)), c + Vector((h, 0, k)), .003, .003, mesh, seg=5), 'chest')
+        bind(tube(f'RedV{i}', c + Vector((k, 0, -h)), c + Vector((k, 0, h)), .003, .003, mesh, seg=5), 'chest')
+
+def rod(B, wood, metal, red):
+    """Caña de pescar a la espalda."""
+    cmn, cmx = B['shirt']; y = cmx.y + .05
+    a = Vector((.17, y, cmn.z - .14)); b = Vector((-.27, y + .03, B['hmax'].z + .14))
+    bind(tube('Cana', a, b, .012, .005, wood, seg=8), 'chest')
+    bind(ellipsoid('Carrete', a.lerp(b, .18) + Vector((0, .025, 0)), (.032, .022, .032), metal), 'chest')
+    bind(tube('Sedal', b, b + Vector((0, 0, -.2)), .0022, .0022, metal, seg=5), 'chest')
+    bind(ellipsoid('Boya', b + Vector((0, 0, -.22)), (.024, .024, .03), red), 'chest')
+
+def mustache(B, M):
+    mo = B['mouth']
+    for s in (-1, 1):
+        a = mo + Vector((s * .004, -.014, .018)); b = mo + Vector((s * .055, -.004, -.002))
+        bind(capsule(f'Bigote{s}', a, b, .013, M), 'head')
+
+def short_beard(B, M):
+    hc, hr = B['hc'], B['hr']
+    bind(ellipsoid('BarbaCorta', Vector((hc.x, hc.y - hr.y * .66, B['hmin'].z + .028)), (hr.x * .56, hr.y * .34, .036), M), 'head')
+    mustache(B, M)
+
+def bow(B, M):
+    hc, hr = B['hc'], B['hr']
+    c = hc + Vector((hr.x * .62, -hr.y * .35, hr.z * 1.0))
+    for s in (-1, 1):
+        bind(ellipsoid(f'Lazo{s}', c + Vector((s * .045, 0, .006)), (.048, .022, .032), M, rot=Matrix.Rotation(-s * .35, 4, 'Y')), 'head')
+    bind(ellipsoid('LazoNudo', c, (.02, .024, .022), M), 'head')
+
+def bare_legs(B, skin, above_knee=.1):
+    """Convierte el pantalón largo en corto: la parte de abajo se pinta de color piel."""
+    z = bone_pts('thigh.L')[1].z + above_knee
+    for o in [o for o in bpy.data.objects if o.type == 'MESH']:
+        n = o.name.split('.')[0]
+        if n not in ('Pantalon', 'BajoL', 'BajoR'): continue
+        o.data.materials.append(skin); i = len(o.data.materials) - 1
+        if n == 'Pantalon':
+            if len(o.data.vertices) > 600:   # simplificar antes de cortar, para que el bajo quede recto
+                d = o.modifiers.new('dec', 'DECIMATE'); d.ratio = 600 / len(o.data.vertices)
+                bpy.context.view_layer.objects.active = o
+                while o.modifiers[0] != d: bpy.ops.object.modifier_move_up(modifier='dec')
+                bpy.ops.object.modifier_apply(modifier='dec')
+            o['sin_reducir'] = 1
+            inv = o.matrix_world.inverted()
+            bm = bmesh.new(); bm.from_mesh(o.data)
+            bmesh.ops.bisect_plane(bm, geom=bm.verts[:] + bm.edges[:] + bm.faces[:], plane_co=inv @ Vector((0, 0, z)),
+                                   plane_no=(o.matrix_world.to_3x3().transposed() @ Vector((0, 0, 1))).normalized())
+            bm.to_mesh(o.data); bm.free(); o.data.update()
+        for p in o.data.polygons:
+            if n != 'Pantalon' or (o.matrix_world @ p.center).z < z: p.material_index = i
+
+def barefoot():
+    for o in list(bpy.data.objects):
+        if o.name.split('.')[0] in ('Cordon', 'Lengueta', 'SwooshOriginal'): bpy.data.objects.remove(o, do_unlink=True)
+
+def swim_goggles(B, frame, lens):
+    hc, hr = B['hc'], B['hr']
+    z = B['eyes'][0].z + .085
+    headband(B, frame, z=(z - hc.z) / hr.z, name='GafasCinta')
+    for s in (-1, 1):
+        c = Vector((hc.x + s * .055, hc.y - hr.y * 1.12, z + .012))
+        bind(ellipsoid(f'GafasNadar{s}', c, (.042, .02, .03), lens), 'head')
 
 # ------------------------------------------------------------------ personajes
 def paint(L):
@@ -508,6 +616,52 @@ CHARS = {
                                        beard(B, M['hair']), jacket(B, M['shirt'], gap=.03), sleeves(B, M['shirt'], cuff=M['shirt2'], extra=.025),
                                        tail(B, M['shirt'], bottom=.1, flare=1.45, gap_deg=12, name='Tunica'), belt(B, M['shirt2']),
                                        medallion(B, M['gold'], M['gem']))),
+    # ---------- personajes del exterior (pueblo y rutas) ----------
+    # Anciano: pelo y bigote blancos, chaqueta de punto gris
+    'old': dict(skin='#e9c19b', hair='#dddddd', shirt='#6c6c7c', shirt2='#9c9cac', pants='#45454f', shoes='#222222', iris='#4a4a5a', jacket=1,
+                build=lambda B, M: (hair_cap(B, M['hair'], front=.55), mustache(B, M['hair']), glasses(B, M['frame']),
+                                    jacket(B, M['shirt'], gap=.04), sleeves(B, M['shirt'], cuff=M['shirt2']), collar(B, M['shirt2']),
+                                    belt(B, M['leather']))),
+    # Chica: melena rosa con lazo y vestido amarillo
+    'girl': dict(skin='#f6d0a8', hair='#e05a8a', shirt='#fff3a0', shirt2='#e05a8a', pants='#e05a8a', shoes='#222222', iris='#8a3a6a',
+                 build=lambda B, M: (hair_cap(B, M['hair']), bangs(B, M['hair'], n=7, length=.06, side_sweep=.01), long_hair(B, M['hair'], bottom=1.15),
+                                     bow(B, M['shirt2']), sleeves(B, M['shirt'], long=False, cuff=M['shirt2']), collar(B, M['shirt2']),
+                                     tail(B, M['shirt'], bottom=.55, flare=1.35, gap_deg=0, name='Vestido'), belt(B, M['shirt2']), bare_legs(B, M['skin'], above_knee=.2))),
+    # Pescador: gorra amarilla, chaleco y caña a la espalda
+    'fisher': dict(skin='#e2b088', hair='#555555', hat='#e8d44a', shirt='#3a6ea8', shirt2='#ffffff', pants='#2a3a5a', shoes='#222222', iris='#3a4a5a', jacket=1,
+                   build=lambda B, M: (hair_cap(B, M['hair']), cap(B, M['hat']), mustache(B, M['hair']), jacket(B, M['shirt'], gap=.055),
+                                       sleeves(B, M['shirt'], long=False, cuff=M['shirt2']), belt(B, M['leather'], buckle=M['metal']),
+                                       rod(B, M['leather'], M['metal'], M['red']))),
+    # Guardabosques: gorra verde, camisa de campo con insignia
+    'ranger': dict(skin='#e8b48a', hair='#5a3a1a', hat='#4a6a3a', shirt='#6a8a4a', shirt2='#c8b070', pants='#4a3a2a', shoes='#222222', iris='#4a5a2a',
+                   build=lambda B, M: (hair_cap(B, M['hair']), cap(B, M['hat'], high=1.05),
+                                       sleeves(B, M['shirt'], cuff=M['shirt2']), collar(B, M['shirt2']), belt(B, M['leather'], buckle=M['shirt2']),
+                                       emblem(B, M['gold'], 'disc'))),
+    # Niño: camiseta amarilla, pantalón corto y remolino
+    'kid': dict(skin='#f1c49a', hair='#7a4a22', shirt='#f5b300', shirt2='#f5b300', pants='#3a6e3a', shoes='#444444', iris='#5a3a1a',
+                build=lambda B, M: (hair_cap(B, M['hair']), bangs(B, M['hair'], n=6, length=.075, side_sweep=.025),
+                                    spikes(B, M['hair'], [(170, 75, 1.0), (30, 65, .8), (210, 40, .7)], length=.09, r=.032),
+                                    sleeves(B, M['shirt'], long=False), bare_legs(B, M['skin']), collar(B, M['shirt2']))),
+    # Cazabichos: gorra verde, pantalón corto y cazamariposas
+    'bug': dict(skin='#f6d0a8', hair='#2a2a2a', hat='#3b9a3b', shirt='#9ccc3c', shirt2='#ffffff', pants='#6b4a2a', shoes='#444444', iris='#3a2a1a',
+                build=lambda B, M: (hair_cap(B, M['hair']), cap(B, M['hat']),
+                                    sleeves(B, M['shirt'], long=False, cuff=M['shirt2']), bare_legs(B, M['skin']), collar(B, M['shirt2']),
+                                    net(B, M['leather'], M['metal'], M['shirt2']))),
+    # Montañero: sombrero de ala, barba y mochila grande con esterilla
+    'hiker': dict(skin='#c98d62', hair='#4a3020', hat='#8a6a3a', shirt='#7a5a3a', shirt2='#a8804a', pants='#4a3a2a', shoes='#222222', iris='#3a2a1a',
+                  build=lambda B, M: (hair_cap(B, M['hair']), short_beard(B, M['hair']), cap(B, M['hat'], brim=.07),
+                                      sleeves(B, M['shirt'], cuff=M['shirt2']), collar(B, M['shirt2']), belt(B, M['leather'], buckle=M['metal']),
+                                      backpack(B, M['pack'], M['leather'], size=1.15, roll=M['shirt2']))),
+    # Exploradora / erudita: moño gris, gafas, abrigo morado y bolsa
+    'scholar': dict(skin='#f6d0a8', hair='#aaaaaa', shirt='#6a4a8a', shirt2='#d8c070', pants='#3a2a4a', shoes='#222222', iris='#6a4a8a', coat=1,
+                    build=lambda B, M: (hair_cap(B, M['hair']), bangs(B, M['hair'], n=6, length=.055, side_sweep=-.02), bun(B, M['hair']),
+                                        glasses(B, M['frame']), jacket(B, M['coat'], gap=.045), sleeves(B, M['coat'], cuff=M['shirt2']),
+                                        tail(B, M['coat'], bottom=.45), collar(B, M['shirt2']), emblem(B, M['gold'], 'disc'))),
+    # Nadadora: coleta rubia, gafas de buceo, bañador y descalza
+    'swimmer': dict(skin='#f3c9a0', hair='#f0c040', shirt='#30b0e0', shirt2='#ffffff', pants='#30b0e0', shoes='#f3c9a0', sole='#f3c9a0', iris='#2a7a9a',
+                    build=lambda B, M: (hair_cap(B, M['hair']), bangs(B, M['hair'], n=6, length=.05, side_sweep=.02), ponytail(B, M['hair']),
+                                        swim_goggles(B, M['frame'], M['lens']), barefoot(), bare_legs(B, M['skin'], above_knee=.17),
+                                        collar(B, M['shirt2']), belt(B, M['shirt2']))),
 }
 
 def build(cid):
@@ -524,6 +678,8 @@ def build(cid):
         gem=get_mat('Gema', L['shirt2'] if cid not in ('master',) else '#b08aff', rough=.15, emis=L['shirt2'] if cid != 'master' else '#b08aff', emis_k=.6),
         bolt=get_mat('Rayo', '#f0d020', rough=.3, emis='#f0d020', emis_k=.8), flame=get_mat('Llama', '#ff6a2a', rough=.3, emis='#ff6a2a', emis_k=.8),
         gold=get_mat('Oro', '#e8c060', rough=.35, metal=.5),
+        skin=bpy.data.materials['Piel'], hat=get_mat('Gorro', L.get('hat', L['shirt']), rough=.7),
+        pack=get_mat('Lona', '#6a5030', rough=.85), red=get_mat('Rojo', '#d83a2a', rough=.4),
     )
     L['build'](B, M)
     decimate()
