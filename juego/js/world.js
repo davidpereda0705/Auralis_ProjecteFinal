@@ -159,7 +159,7 @@ function buildTerrainBits(m) {
     else { add(box(1, .3, .08, 0x7a4a2a), x, .15, y - .48); add(box(1, .3, .08, 0x7a4a2a), x, .15, y + .48); }
   });
   // paredes interiores (la fila inferior es baja para ver el interior)
-  if (walls.length) {
+  if (walls.length && !(typeof riIs === 'function' && riIs(m))) {
     const hi = [], lo = [];
     walls.forEach(([x, y]) => (y === m.h - 1 ? lo : hi).push({ x, z: y, y: y === m.h - 1 ? .15 : 1, sy: 1 }));
     buildInstanced(hi, new THREE.BoxGeometry(1, 2, 1), phong(m.wall || 0xddd));
@@ -232,6 +232,8 @@ function buildObject(o) {
   g.position.set(x, 0, z); S.add(g); o.mesh = g;
   const A = (mesh, px, py, pz, cast = true) => { mesh.position.set(px, py, pz); mesh.castShadow = cast; mesh.receiveShadow = true; g.add(mesh); return mesh; };
   const w = o.w || 1, h = o.h || 1;
+  // interiores realistas (interiores3d.js)
+  if (typeof riIs === 'function' && riIs(WD.map) && furnishReal(o, g)) { if (o.type !== 'rug' && o.type !== 'item' && o.block === undefined) o.block = true; return; }
   switch (o.type) {
     case 'sign': A(box(.08, .55, .08, 0x7a5232), 0, .27, 0); A(box(.75, .46, .08, 0xc89a5a), 0, .64, 0); A(box(.6, .3, .02, 0xe8c890), 0, .64, .05, false); break;
     case 'fountain': {
@@ -509,13 +511,13 @@ function emoteMesh(ch) {
 /* ---------- carga de mapa ---------- */
 function disposeScene(sc) {
   if (!sc) return;
-  sc.traverse(o => { if (o.geometry) o.geometry.dispose(); if (o.material) { (Array.isArray(o.material) ? o.material : [o.material]).forEach(m => { if (m.map && !Object.values(_pt).includes(m.map) && !Object.values(_mt).includes(m.map) && m.map !== WD.waterTex && m.map !== WD.lavaTex) m.map.dispose(); m.dispose(); }); } });
+  sc.traverse(o => { if (o.geometry) o.geometry.dispose(); if (o.material) { (Array.isArray(o.material) ? o.material : [o.material]).forEach(m => { if (m.map && !m.map._keep && !Object.values(_pt).includes(m.map) && !Object.values(_mt).includes(m.map) && m.map !== WD.waterTex && m.map !== WD.lavaTex) m.map.dispose(); m.dispose(); }); } });
 }
 function buildWorld(id) {
   // el modelo 3D del jugador se reutiliza entre mapas: se saca antes de liberar la escena
   if (P.ch && P.ch.model && P.ch.model.parent) P.ch.model.parent.remove(P.ch.model);
   const m = MAPS[id]; disposeScene(WD.scene);
-  WD.map = m; WD.npcs = []; WD.objs = []; WD.dyn = []; WD.lava = []; WD.rocks = {};
+  WD.map = m; WD.npcs = []; WD.objs = []; WD.dyn = []; WD.lava = []; WD.rocks = {}; WD.sunOff = null;
   const S = WD.scene = new THREE.Scene();
   S.background = skyTexture(m.sky[0], m.sky[1]);
   const fogCol = new THREE.Color(m.sky[1]); S.fog = new THREE.Fog(fogCol, m.fog ? m.fog[0] : 18, m.fog ? m.fog[1] : 36);
@@ -525,16 +527,19 @@ function buildWorld(id) {
   WD.sun.castShadow = !!OPT.shadows; WD.sun.shadow.mapSize.set(2048, 2048);
   Object.assign(WD.sun.shadow.camera, { left: -16, right: 16, top: 16, bottom: -16, near: 1, far: 50 }); WD.sun.shadow.bias = -.0015; WD.sun.shadow.normalBias = .02;
   S.add(WD.sun, WD.sun.target);
-  if (m.interior) { const l = new THREE.PointLight(0xfff0d8, .6, 18); l.position.set(m.w / 2, 3.5, m.h / 2); S.add(l); }
+  if (m.interior && !(typeof riIs === 'function' && riIs(m))) { const l = new THREE.PointLight(0xfff0d8, .6, 18); l.position.set(m.w / 2, 3.5, m.h / 2); S.add(l); }
+  const real = typeof riIs === 'function' && riIs(m);
+  if (real) { riLights(m); buildRealInterior(m); }
   // suelo
-  const gm = new THREE.Mesh(new THREE.PlaneGeometry(m.w, m.h), new THREE.MeshLambertMaterial({ map: tex(paintGround(m)) }));
-  gm.rotation.x = -PI / 2; gm.position.set(m.w / 2 - .5, 0, m.h / 2 - .5); gm.receiveShadow = true; S.add(gm);
+  else { const gm = new THREE.Mesh(new THREE.PlaneGeometry(m.w, m.h), new THREE.MeshLambertMaterial({ map: tex(paintGround(m)) }));
+  gm.rotation.x = -PI / 2; gm.position.set(m.w / 2 - .5, 0, m.h / 2 - .5); gm.receiveShadow = true; S.add(gm); }
   if (!m.interior) { const o = new THREE.Mesh(new THREE.PlaneGeometry(m.w + 70, m.h + 70), new THREE.MeshLambertMaterial({ color: (BIOMES[m.biome] || BIOMES.grass).T })); o.rotation.x = -PI / 2; o.position.set(m.w / 2 - .5, -.03, m.h / 2 - .5); o.receiveShadow = true; S.add(o); }
   // mar alrededor de Veloria
   if (id === 'veloria') { const sea = new THREE.Mesh(new THREE.PlaneGeometry(90, 30), new THREE.MeshPhongMaterial({ color: 0x2a6ab8, shininess: 80, transparent: true, opacity: .9 })); sea.rotation.x = -PI / 2; sea.position.set(m.w / 2, -.07, m.h + 13); S.add(sea); }
   buildTrees(m); buildTerrainBits(m);
   m.buildings.forEach(buildBuilding);
   m.objs.forEach(o0 => { const o = Object.assign({}, o0); WD.objs.push(o); buildObject(o); });
+  if (real) finishRealInterior(m);
   // rocas agrietadas y barrera
   for (let y = 0; y < m.h; y++) for (let x = 0; x < m.w; x++) {
     const t = m.grid[y][x];
@@ -780,7 +785,7 @@ function updateWorld(dt, T) {
   if (WD.intro) introCamera(off);
   if (performance.now() < shakeEnd) { WD.cam.position.x += (Math.random() - .5) * shakeAmt; WD.cam.position.y += (Math.random() - .5) * shakeAmt; }
   WD.cam.lookAt(WD.camT.x, .5, WD.camT.z - .3);
-  WD.sun.position.set(WD.camT.x - 7, 14, WD.camT.z + 6); WD.sun.target.position.copy(WD.camT);
+  const so = WD.sunOff || [-7, 14, 6]; WD.sun.position.set(WD.camT.x + so[0], so[1], WD.camT.z + so[2]); WD.sun.target.position.copy(WD.camT);
   if (WD.weather) WD.weather.update(dt, WD.camT.x, WD.camT.z, T);
   if (WD.weather2) WD.weather2.update(dt, WD.camT.x, WD.camT.z, T);
   // tormenta
