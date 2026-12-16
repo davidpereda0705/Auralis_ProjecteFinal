@@ -49,6 +49,26 @@ function mkRig(size, pos) {
   g.position.copy(pos); g.visible = false; BS.scene.add(g);
   return { g, bob, m, sh, shield, aura, pos, size, holder, model: null, modelId: null };
 }
+// Entrenador rival en 3D (una copia por aspecto, que se reutiliza); sin modelo se queda el sprite
+const TR_HEIGHT = 2.45, TR_YAW = -.22; // altura en la arena y giro para mirar a la cámara
+const trModels = {};
+function setTrainerModel(look) {
+  const r = BS.tr, base = MODEL['npc_' + look];
+  if (r.ch) r.bob.remove(r.ch.model);
+  r.ch = null; r.m.visible = !base;
+  if (!base) return;
+  const m = trModels[look] || (trModels[look] = makeRig(cloneRigged(base)));
+  m.scale.setScalar(TR_HEIGHT * (NPC_SCALE[look] || 1)); m.rotation.y = TR_YAW; r.bob.add(m);
+  r.ch = { model: m, dir: 'down', walk: 0, ph: 0, px: null };
+}
+// Respira mientras está quieto y camina cuando entra o sale del escenario
+function animTrainer(dt, T) {
+  const r = BS.tr, ch = r.ch; if (!ch || !r.g.visible) return;
+  const x = r.g.position.x, dx = ch.px === null ? 0 : x - ch.px; ch.px = x;
+  const moving = Math.abs(dx) > .005, yaw = ch.model.rotation.y;
+  animWalker(ch, dt, T, moving ? 3 : 0, 0);
+  ch.model.rotation.y = angLerp(yaw, moving ? Math.sign(dx) * PI / 2 : TR_YAW, Math.min(1, dt * 14));
+}
 // Orientación de los modelos 3D: 0 = tu Auralis (de espaldas, mirando al rival), 1 = rival (mirando a la cámara)
 const MODEL_YAW = [2.2, -.55], MODEL_SIZE = [.5, .8]; // tamaño relativo al sprite (tu Auralis está más cerca de la cámara)
 function setRigModel(r, i, id) {
@@ -265,7 +285,7 @@ async function battle(opt) {
   BS.rigs.forEach(r => r.g.visible = false); BS.tr.g.visible = false; BS.ball.visible = false;
   $('#hint').classList.add('hidden'); setDialog('');
   // presentación
-  if (!wild && !pvp) { BS.tr.m.material.map = personTex(T.look, 'down', 0); BS.tr.m.material.needsUpdate = true; BS.tr.g.position.copy(FOE_POS); BS.tr.g.visible = true; }
+  if (!wild && !pvp) { BS.tr.m.material.map = personTex(T.look, 'down', 0); BS.tr.m.material.needsUpdate = true; setTrainerModel(T.look); BS.tr.g.position.copy(FOE_POS); BS.tr.g.visible = true; }
   if (wild) { setMonSprite(1, sides[1].active); BS.rigs[1].g.visible = true; BS.rigs[1].m.material.color.setScalar(0); markSeen(sides[1].active.id); }
   BS.cam.position.set(-3, 1.4, 4.5);
   const camIn = tween(1100, k => BS.cam.position.set(-3 * (1 - k), 1.4 + 1.5 * k, 4.5 + 3.4 * k), easeInOut);
@@ -662,6 +682,7 @@ function updateBattle(dt, T) {
     if (r.shield.visible) r.shield.material.opacity = .2 + Math.sin(T * 4) * .07;
     if (r.model) { tintModel(r.model, r.m.material.color, r.m.material.opacity); r.model.rotation.y = MODEL_YAW[i] + Math.sin(T * .9 + i) * .08; }
   });
+  animTrainer(dt, T);
   BS.cam.position.x += (Math.sin(T * .35) * .4 - BS.cam.position.x) * .05;
   if (performance.now() < bShakeEnd) { BS.cam.position.x += (Math.random() - .5) * bShakeAmt; BS.cam.position.y += (Math.random() - .5) * bShakeAmt * .5; }
   BS.cam.lookAt(0, 1.05, -1.5);

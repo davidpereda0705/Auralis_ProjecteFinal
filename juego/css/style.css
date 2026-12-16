@@ -193,6 +193,8 @@ kbd { display: inline-block; background: #2a2640; color: #fff; border-radius: 5p
 .p-name > div:first-child { width: min(480px, 92vw); text-align: center; }
 .namebox h2 { font-family: var(--f-px); font-size: 13px; color: var(--accent); margin-bottom: 16px; line-height: 1.6; }
 .namebox img { width: 90px; image-rendering: pixelated; }
+.nm-hero { display: flex; justify-content: center; }
+.nm-hero canvas { display: block; }
 .namebox input { display: block; width: 100%; margin-top: 14px; font-family: var(--f-px); font-size: 20px; text-align: center; padding: 14px; border: 3px solid var(--line); border-radius: 10px; background: #fff; text-transform: uppercase; outline: none; }
 .namebox .phint { color: #5a5470; text-shadow: none; }
 .starter-card { position: absolute; left: 50%; top: 40%; transform: translate(-50%, -50%); width: min(380px, 88vw); background: linear-gradient(180deg, #fffdf6, #efe8ff); border: 3px solid var(--line); border-radius: 16px; padding: 18px; text-align: center; z-index: 21; box-shadow: 0 10px 0 rgba(0, 0, 0, .25), 0 0 40px rgba(122, 90, 216, .5); animation: pop .25s ease-out; }

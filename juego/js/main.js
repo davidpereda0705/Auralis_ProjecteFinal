@@ -253,12 +253,44 @@ async function startMenu() {
 }
 
 /* ---------------- INTRODUCCIÓN Y FINAL ---------------- */
+// Viajero en 3D, girando y respirando, en la pantalla del nombre. Devuelve la función que lo apaga.
+// Usa su propio lienzo y toma prestada la única copia del personaje (luego se la devuelve al mapa).
+function heroPreview(box) {
+  const m = playerModel(); if (!m) return () => {}; // sin modelo 3D se queda el sprite
+  let r;
+  try { r = new THREE.WebGLRenderer({ antialias: true, alpha: true }); } catch (e) { return () => {}; }
+  const H = Math.round(clamp(innerHeight * .42, 180, 300)), W = Math.round(H * .85);
+  r.setPixelRatio(Math.min(devicePixelRatio, 2)); r.setSize(W, H);
+  box.replaceChildren(r.domElement);
+  const scene = new THREE.Scene(), cam = new THREE.PerspectiveCamera(30, W / H, .1, 10);
+  cam.position.set(0, .68, 2.25); cam.lookAt(0, .5, 0);
+  const sun = new THREE.DirectionalLight(0xffffff, .6); sun.position.set(-2, 3, 3);
+  scene.add(new THREE.HemisphereLight(0xffffff, 0x8878a8, .85), sun);
+  const floor = new THREE.Mesh(new THREE.CircleGeometry(.34, 32), new THREE.MeshBasicMaterial({ color: 0x7a5ad8, transparent: true, opacity: .25 }));
+  floor.rotation.x = -PI / 2; scene.add(floor);
+  if (m.parent) m.parent.remove(m);
+  m.scale.setScalar(1); m.position.set(0, 0, 0); m.rotation.set(0, 0, 0); scene.add(m);
+  const ch = { model: m, dir: 'down', walk: 0, ph: 0 };
+  let id, last = performance.now();
+  const frame = now => {
+    const dt = Math.min(.05, (now - last) / 1000), t = now / 1000; last = now;
+    animWalker(ch, dt, t, 0, 0);
+    m.rotation.y = Math.sin(t * .8) * .6;
+    r.render(scene, cam); id = requestAnimationFrame(frame);
+  };
+  frame(last);
+  return () => {
+    cancelAnimationFrame(id); scene.remove(m); floor.geometry.dispose(); floor.material.dispose(); r.dispose(); r.forceContextLoss();
+    if (P.ch) attachPlayerModel(P.ch);
+  };
+}
 async function nameEntry() {
   return new Promise(res => {
-    const p = panel(`<div class="namebox"><h2>¿CÓMO TE LLAMAS, VIAJERO?</h2><img src="${personURL('player')}"><input id="nm" maxlength="10" value="VIAJERO" autocomplete="off" spellcheck="false"><button id="nmok">ACEPTAR</button><div class="phint">Escribe tu nombre y pulsa ENTER</div></div>`, 'p-name');
+    const p = panel(`<div class="namebox"><h2>¿CÓMO TE LLAMAS, VIAJERO?</h2><div class="nm-hero"><img src="${personURL('player')}"></div><input id="nm" maxlength="10" value="VIAJERO" autocomplete="off" spellcheck="false"><button id="nmok">ACEPTAR</button><div class="phint">Escribe tu nombre y pulsa ENTER</div></div>`, 'p-name');
+    const stopHero = heroPreview(p.querySelector('.nm-hero'));
     const inp = p.querySelector('#nm'); setTimeout(() => { inp.focus(); inp.select(); }, 50);
     let fin = false;
-    const done = () => { if (fin) return; fin = true; const v = (inp.value || 'VIAJERO').trim().toUpperCase().slice(0, 10) || 'VIAJERO'; keyHandler = null; p.remove(); sfx('sel'); res(v); };
+    const done = () => { if (fin) return; fin = true; const v = (inp.value || 'VIAJERO').trim().toUpperCase().slice(0, 10) || 'VIAJERO'; keyHandler = null; stopHero(); p.remove(); sfx('sel'); res(v); };
     keyHandler = k => { if (k === 'start') done(); else inp.focus(); };
     inp.addEventListener('keydown', e => { e.stopPropagation(); if (e.key === 'Enter') done(); });
     p.querySelector('#nmok').addEventListener('pointerdown', e => { e.stopPropagation(); done(); });
