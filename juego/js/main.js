@@ -238,16 +238,17 @@ async function startMenu() {
     const opts = [
       { html: '<span class="mi-ic">◆</span> ARCHIVO', disabled: !G.flags.starter },
       { html: '<span class="mi-ic">✦</span> EQUIPO', disabled: !G.party.length },
-      '<span class="mi-ic">▣</span> MOCHILA', `<span class="mi-ic">☺</span> ${G.name}`,
+      '<span class="mi-ic">▣</span> MOCHILA', '<span class="mi-ic">✧</span> MAPA', `<span class="mi-ic">☺</span> ${G.name}`,
       '<span class="mi-ic">✎</span> GUARDAR', '<span class="mi-ic">⚙</span> OPCIONES', '<span class="mi-ic">⌂</span> TÍTULO', '<span class="mi-ic">✕</span> CERRAR'];
     const c = await choose(opts, { cls: 'm-start', cancel: true, start }); showMoney(false); start = Math.max(0, c);
     if (c === 0) await archiveScreen();
     else if (c === 1) await partyScreen();
     else if (c === 2) { const r = await bagScreen(false); if (r && r.type === 'used') await say(r.msg); hideDialog(); }
-    else if (c === 3) await cardScreen();
-    else if (c === 4) { save(); sfx('heal'); toast('✔ Partida guardada'); }
-    else if (c === 5) await optionsScreen();
-    else if (c === 6) { await say('¿Volver a la pantalla de título? Se perderá lo que no hayas guardado.', { nowait: true }); if (await yesno()) { hideDialog(); location.href = '../index.html'; return 'title'; } hideDialog(); }
+    else if (c === 3) { showMoney(false); await openBigMap(); }
+    else if (c === 4) await cardScreen();
+    else if (c === 5) { save(); sfx('heal'); toast('✔ Partida guardada'); }
+    else if (c === 6) await optionsScreen();
+    else if (c === 7) { await say('¿Volver a la pantalla de título? Se perderá lo que no hayas guardado.', { nowait: true }); if (await yesno()) { hideDialog(); location.href = '../index.html'; return 'title'; } hideDialog(); }
     else return;
   }
 }
@@ -399,6 +400,7 @@ worldPress = k => {
   if (mode !== 'world' || busy || P.move) return;
   if (k === 'a') runEvent(interact);
   else if (k === 'start') runEvent(startMenu);
+  else if (k === 'map') runEvent(openBigMap);
 };
 
 /* ---------------- BUCLE ---------------- */
