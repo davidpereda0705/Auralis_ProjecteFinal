@@ -96,13 +96,25 @@ document.addEventListener('DOMContentLoaded', () => {
             setTimeout(() => flashOverlay.classList.remove('active'), 30);
         }
         
+        // CONTINUAR: zoom sobre el mapa atravesando las nubes y salto a la partida
+        let viajando = false;
+        function viajarAPartida() {
+            viajando = true;
+            document.body.classList.add('viajando');
+            window.Nubes.cover(1600).then(() => { window.location.href = 'juego/index.html?continuar=1'; });
+        }
+        // Si se vuelve atrás desde el juego, el menú no debe quedarse en blanco
+        window.addEventListener('pageshow', e => { if (e.persisted) window.location.reload(); });
+
         function activateItem(item) {
+            if (viajando) return;
             // Si es el botón de continuar y no hay partida, no hace nada
             if (item.dataset.action === 'continuar' && !localStorage.getItem(SAVE_KEY)) {
                 return;
             }
 
             playSelectSound();
+            if (item.dataset.action === 'continuar') { viajarAPartida(); return; }
             triggerFlash();
             item.classList.add('pressed');
             
@@ -120,10 +132,6 @@ document.addEventListener('DOMContentLoaded', () => {
                     }
                     localStorage.removeItem(SAVE_KEY);
                     window.location.href = 'historia-intro.html';
-                }
-                // Si es "Continuar", vamos directos al juego (sin pasar por su menú de título)
-                else if (action === 'continuar') {
-                    window.location.href = 'juego/index.html?continuar=1';
                 }
                 // Si es un enlace normal (Auralis, Historia, etc)
                 else if (target && target !== '#') {

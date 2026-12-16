@@ -573,6 +573,17 @@ function buildWorld(id) {
   if (id === 'bosque' && OPT.particles) WD.weather2 = makeWeather('fireflies', S);
   WD.cam.fov = m.interior ? 40 : 36; WD.cam.updateProjectionMatrix();
 }
+// Llegada desde las nubes: la cámara empieza muy alta y baja hasta su sitio (WD.intro = { d } en segundos)
+function introCamera(off) {
+  const I = WD.intro, fog = WD.scene.fog;
+  if (I.near === undefined) { I.near = fog.near; I.far = fog.far; }
+  if (I.t0 === undefined) I.t0 = performance.now(); // en tiempo real: dura lo mismo aunque vaya a tirones
+  I.t = Math.min(I.d, (performance.now() - I.t0) / 1000);
+  const k = Math.pow(1 - I.t / I.d, 3); // baja rápido y frena al llegar
+  WD.cam.position.set(WD.camT.x + off[0], off[1] * (1 + 4 * k), WD.camT.z + off[2] * (1 + 1.6 * k));
+  fog.near = I.near + 45 * k; fog.far = I.far + 60 * k; // que la niebla no tape el mapa desde arriba
+  if (I.t >= I.d) WD.intro = null;
+}
 function rebuildWorldShadows() { if (WD.sun) WD.sun.castShadow = !!OPT.shadows; }
 
 function placePlayer() {
@@ -768,6 +779,7 @@ function updateWorld(dt, T) {
     WD.camT.x += (tx - WD.camT.x) * kk; WD.camT.z += (tz - WD.camT.z) * kk;
     WD.cam.position.set(WD.camT.x + off[0], off[1], WD.camT.z + off[2]);
   }
+  if (WD.intro) introCamera(off);
   if (performance.now() < shakeEnd) { WD.cam.position.x += (Math.random() - .5) * shakeAmt; WD.cam.position.y += (Math.random() - .5) * shakeAmt; }
   WD.cam.lookAt(WD.camT.x, .5, WD.camT.z - .3);
   WD.sun.position.set(WD.camT.x - 7, 14, WD.camT.z + 6); WD.sun.target.position.copy(WD.camT);

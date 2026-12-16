@@ -10,6 +10,8 @@
 <link rel="stylesheet" href="css/style.css">
 </head>
 <body>
+<script src="../js/nubes.js"></script>
+<script>if (/[?&]continuar\b/.test(location.search) && localStorage.getItem('auralis_save_v1')) Nubes.hold();</script>
 <canvas id="c"></canvas>
 <div id="ui">
   <div id="hint" class="hidden"><b>WASD/↑↓←→</b> mover · <b>Z</b> acción · <b>X</b> volver · <b>ENTER</b> menú · <b>SHIFT</b> correr</div>
