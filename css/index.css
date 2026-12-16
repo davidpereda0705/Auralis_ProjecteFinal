@@ -218,3 +218,17 @@
     
     .press-start { font-size: 0.55rem; bottom: 50px; }
 }
+
+/* ============================================================
+   VIAJE A LA PARTIDA GUARDADA (botón Continuar)
+   ============================================================ */
+.world-bg { transition: transform 1.6s cubic-bezier(.55, 0, .85, .4), filter 1.2s ease-in; }
+/* el desenfoque evita que se vean los píxeles de la imagen al ampliarla */
+.viajando .world-bg { transform: scale(1.7); filter: blur(7px); }
+.title-container, .menu-box, .press-start, .copyright { transition: opacity .4s, scale .6s ease-in; }
+.viajando .title-container, .viajando .menu-box, .viajando .press-start, .viajando .copyright {
+    animation: none;
+    opacity: 0;
+    scale: 1.25;
+    pointer-events: none;
+}

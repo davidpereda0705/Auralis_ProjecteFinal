@@ -341,7 +341,7 @@ async function titleScreen() {
     const opts = [...(sv ? [`CONTINUAR <small>${sv.name} · ${Object.keys(sv.emblems || {}).length}/6 emblemas</small>`] : []), 'NUEVA PARTIDA', 'MODO 2 JUGADORES', 'AURALIS', 'INSTRUCCIONES', 'OPCIONES', 'CRÉDITOS', 'SALIR'];
     const c = await choose(opts, { cls: 'm-title' });
     const k = opts[c].split(' <')[0];
-    if (k === 'CONTINUAR') { await startGame(Object.assign(NEWGAME(), sv), false); return; }
+    if (k === 'CONTINUAR') { await continueGame(sv); return; }
     if (k === 'NUEVA PARTIDA') {
       if (sv) { setDialog('Ya hay una partida guardada. ¿Empezar de cero y sobrescribirla?'); const ok = await yesno(); hideDialog(); if (!ok) continue; }
       await newGameFlow(true); return;
@@ -368,6 +368,21 @@ async function startGame(g, isNew) {
     await say('(Usa las flechas o WASD para moverte, Z para hablar y ENTER para abrir el menú.)');
   });
   else areaBanner(MAPS[G.map].name, MAPS[G.map].sub);
+}
+
+/* ---------------- CONTINUAR: se llega a la partida atravesando las nubes ---------------- */
+async function continueGame(sv) {
+  await Nubes.cover(900); // viniendo del menú principal la pantalla ya está tapada
+  G = Object.assign(NEWGAME(), sv); $('#title').classList.add('hidden');
+  mode = 'world';
+  await loadMap(G.map, G.x, G.y, G.dir, { noFade: true, silent: true });
+  await runEvent(async () => { // sin poder moverse hasta aterrizar
+    WD.intro = { d: 2.8 };
+    await fade(0, 0);
+    await Promise.all([Nubes.open(2200), sleep(2800)]);
+  });
+  updateHint();
+  areaBanner(MAPS[G.map].name, MAPS[G.map].sub);
 }
 
 /* ---------------- DISPARADORES DE MAPA ---------------- */
@@ -411,6 +426,6 @@ function loop(now) {
   // Al acabar (o cancelar) el modo 2 jugadores se vuelve al menú principal, no al título del juego
   if (qs.has('versus')) { $('#title').classList.add('hidden'); await versusMode(); location.href = '../index.html'; return; }
   if (qs.has('nueva')) { await newGameFlow(); return; }
-  if (qs.has('continuar') && loadSave()) { $('#title').classList.add('hidden'); await startGame(Object.assign(NEWGAME(), loadSave()), false); return; }
+  if (qs.has('continuar') && loadSave()) { $('#title').classList.add('hidden'); await continueGame(loadSave()); return; }
   titleScreen();
 })();
