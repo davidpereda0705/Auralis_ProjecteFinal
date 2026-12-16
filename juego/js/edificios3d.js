@@ -350,8 +350,8 @@ function edHouse(b, g) {
   const door = b.doors[0] - (b.x + (b.w - 1) / 2);
   edDoor(g, door, zf, { col: b.roof === 0xd94f3d ? '#5a3a22' : '#2f4a3a', number: { casa: 1, casa2: 2 }[b.id] || 3 });
   const cw = 1.1;
-  for (const s of [1, -1]) { const r = riPut(g, edBox(cw / 2 + .1, .05, .46), mClay(roof), door + s * cw / 4, 1.52, zf + .23); r.rotation.z = -s * .4; }
-  for (const s of [-1, 1]) edBar(g, V3(door + s * .44, 1.24, zf + .01), V3(door + s * .44, 1.44, zf + .38), .04, .04, eWood(trim, .7));
+  for (const s of [1, -1]) { const r = riPut(g, edBox(cw / 2 + .1, .05, .42), mClay(roof), door + s * cw / 4, 1.46, zf + .21); r.rotation.z = -s * .32; }
+  for (const s of [-1, 1]) edBar(g, V3(door + s * .44, 1.2, zf + .01), V3(door + s * .44, 1.38, zf + .34), .04, .04, eWood(trim, .7));
   for (let i = b.x; i < b.x + b.w; i++) { if (Math.abs(i - b.doors[0]) < 1) continue; edWindow(g, i - (b.x + (b.w - 1) / 2), 1.1, zf, .52, .6, { shutter: Math.abs(i - b.doors[0]) >= 1.5 ? shade(roof, .85) : null, flowers: true, lintel: mAshlar('#d8d0c0') }); }
   edPlantPot(g, door - .55, zf + .2, .9); edPlantPot(g, door + .62, zf + .2, .75, '#d8d0c0');
   // ventana lateral (se ve en los bordes de la pantalla)

@@ -94,7 +94,9 @@ function exSetup(m) {
     const x0 = fx | 0, y0 = fy | 0, ax = fx - x0, ay = fy - y0, i = y0 * FW + x0;
     return arr[i] * (1 - ax) * (1 - ay) + arr[i + 1] * ax * (1 - ay) + arr[i + FW] * (1 - ax) * ay + arr[i + FW + 1] * ax * ay;
   };
-  const score = (c, x, z) => F[c] ? bilF(F[c], x, z) + bilF(N[c], x, z) + (c === 'O' ? .6 * bilF(F[c], x, z) : 0) : -9;
+  const wA = riFbm(m.w * 13 + 5, Math.max(2, EW / 4.5 | 0), Math.max(2, EH / 4.5 | 0), 3), wB = riFbm(m.h * 17 + 9, Math.max(2, EW / 4.5 | 0), Math.max(2, EH / 4.5 | 0), 3), wC = riFbm(m.w + 77, Math.max(2, EW / 1.6 | 0), Math.max(2, EH / 1.6 | 0), 2);
+  const warp = (x, z) => { const u = (x + M + .5) / EW, v = (z + M + .5) / EH; return [x + (wA(u, v) - .5) * 1.5 + (wC(u, v) - .5) * .5, z + (wB(u, v) - .5) * 1.5 + (wC(v, u) - .5) * .5]; };
+  const score = (c, x0, z0) => { if (!F[c]) return -9; const [x, z] = c === 'O' ? [x0, z0] : warp(x0, z0); return bilF(F[c], x, z) + bilF(N[c], x, z) + (c === 'O' ? .6 * bilF(F[c], x, z) : 0); };
   const cls2 = (x, z) => {
     if (tk(Math.round(x), Math.round(z)) === 'O') return ['O', 1, 'O'];
     let b = null, bs = -9, s2 = null, ss = -9;
@@ -109,7 +111,7 @@ function exSetup(m) {
   for (let i = 0; i < dL.length; i++) { dL[i] = dL[i] / R; dW[i] = dW[i] / R; }
   const depth = (x, z) => Math.max(0, bilF(dL, x, z) - .5 / R);
   const wet = (x, z) => bilF(dW, x, z);
-  return { W, H, M, R, EW, EH, kind, dWater, dLand, bil, cls, cls2, score, depth, wet, tk, raw, cats, field: (c, x, z) => F[c] ? bilF(F[c], x, z) : 0, forest: (x, z) => bilF(ETree, x, z) };
+  return { W, H, M, R, EW, EH, kind, dWater, dLand, bil, cls, cls2, score, depth, wet, tk, raw, cats, field: (c, x, z) => { if (!F[c]) return 0; const [wx, wz] = warp(x, z); return bilF(F[c], wx, wz); }, forest: (x, z) => bilF(ETree, x, z) };
 }
 const EX_GRASSY = new Set(['g', 'G', 'F']);
 
@@ -148,10 +150,10 @@ function exGroundTex(m) {
         const h = exH(px, py); col = cPath.map(c => c * (.75 + .3 * mid + (h > .8 ? .2 : h < .2 ? -.15 : 0))); bump = h * 255; rough = 240;
         if (h > .997) col = [255, 120, 40];
       } else {
-        const [d1, , id] = exVor(px, py, 6, 9), peb = d1 < 1.9 && exH(id, 1) > .72;
+        const [d1, , id] = exVor(px, py, 7, 9), peb = d1 < 1.6 && exH(id, 1) > .9;
         col = cPath.map(c => c * (.82 + .22 * mid + .08 * (nFine(u, v) - .5)));
-        if (peb) { col = [176, 168, 156].map(c => c * (.85 + exH(id, 2) * .3)); bump = 230; }
-        if (m.biome === 'forest' && exH(px * 3, py) > .985) col = [140 + exH(px, 1) * 60, 80, 30];
+        if (peb) { col = exMix(col, [176, 168, 156].map(c => c * (.85 + exH(id, 2) * .3)), 1 - d1 / 1.6 * .5); bump = 200 + 50 * (1 - d1 / 1.6); }
+        if (m.biome === 'forest') { const [l1, , lid] = exVor(px, py, 9, 31); if (l1 < 1.7 && exH(lid, 5) > .8) col = exMix(col, [120 + exH(lid, 1) * 60, 70 + exH(lid, 2) * 30, 28], .7); }
         rough = 245;
       }
     } else if (k === 'S') {

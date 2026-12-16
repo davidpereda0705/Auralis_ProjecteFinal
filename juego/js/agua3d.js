@@ -72,7 +72,7 @@ void main() {
 const AG_FRAG = `
 uniform float uTime, uReflOn, uHasGround, uRain, uOpacity, uFixedDepth, uFoam, uMirror;
 uniform sampler2D tRefl, tNormal, tFoam, tGround;
-uniform vec2 uGroundSize;
+uniform vec2 uGroundSize, uGroundOff;
 uniform vec3 uSunDir, uSunCol, uAmb, uSkyTop, uSkyHor, uDeep, uMid, uBed;
 uniform vec4 uRip[${AG_RIPS}];
 varying vec3 vWorld; varying float vDepth; varying vec4 vRefl; varying vec3 vWN;
@@ -135,7 +135,7 @@ void main() {
   // refracción: el fondo, distorsionado y absorbido por la profundidad
   vec2 gOff = N.xz * .05 * clamp(depth, 0.0, 1.0);
   vec3 bed = uBed;
-  if (uHasGround > .5) bed = texture2D(tGround, vec2((wp.x + .5) / uGroundSize.x, 1.0 - (wp.y + .5) / uGroundSize.y) + gOff / uGroundSize * 6.0).rgb;
+  if (uHasGround > .5) bed = texture2D(tGround, vec2((wp.x + uGroundOff.x) / uGroundSize.x, 1.0 - (wp.y + uGroundOff.y) / uGroundSize.y) + gOff / uGroundSize * 6.0).rgb;
   float sunUp = clamp(uSunDir.y, 0.0, 1.0);
   float ca = caustic(wp * 2.1 + N.xz * .5, uTime * .55) * .75 + caustic(wp * 3.4 + 3.0, uTime * .4) * .35;
   bed *= (uAmb + uSunCol * sunUp * .55) * 1.15;
@@ -177,14 +177,14 @@ function agMaterial(o = {}) {
   const u = THREE.UniformsUtils.merge([THREE.UniformsLib.fog, {
     uTime: { value: 0 }, uWave: { value: o.wave == null ? 1 : o.wave }, uFixedDepth: { value: o.fixedDepth || 0 }, uReflOn: { value: o.refl ? 1 : 0 },
     uHasGround: { value: o.ground ? 1 : 0 }, uRain: { value: o.rain || 0 }, uFoam: { value: o.foam == null ? 1 : o.foam }, uMirror: { value: o.mirror || 0 }, uOpacity: { value: o.opacity || .96 },
-    tRefl: { value: null }, tNormal: { value: null }, tFoam: { value: null }, tGround: { value: null }, uGroundSize: { value: new THREE.Vector2(1, 1) },
+    tRefl: { value: null }, tNormal: { value: null }, tFoam: { value: null }, tGround: { value: null }, uGroundSize: { value: new THREE.Vector2(1, 1) }, uGroundOff: { value: new THREE.Vector2(.5, .5) },
     uTexMat: { value: new THREE.Matrix4() }, uSunDir: { value: new THREE.Vector3(.4, .8, .3).normalize() }, uSunCol: { value: new THREE.Color(1, .95, .85) }, uAmb: { value: new THREE.Color(.55, .6, .65) },
     uSkyTop: { value: new THREE.Color(sky[0]) }, uSkyHor: { value: new THREE.Color(sky[1]) }, uDeep: { value: new THREE.Color(pal.deep) }, uMid: { value: new THREE.Color(pal.mid) }, uBed: { value: new THREE.Color(pal.bed) },
     uRip: { value: rips },
   }]);
   u.uTime = TIMEU; // reloj compartido del juego
   u.tNormal.value = agNormalTex(); u.tFoam.value = agFoamTex(); u.uRip.value = AG.rip;
-  if (o.ground) { u.tGround.value = o.ground; u.uGroundSize.value.set(map.w, map.h); }
+  if (o.ground) { const X = EX.ground[map.id] && EX.ground[map.id].X; u.tGround.value = o.ground; if (X) { u.uGroundSize.value.set(X.EW, X.EH); u.uGroundOff.value.set(X.M + .5, X.M + .5); } else u.uGroundSize.value.set(map.w, map.h); }
   u.uTexMat = AG.texMatU; u.tRefl = AG.reflU;
   const m = new THREE.ShaderMaterial({ uniforms: u, vertexShader: AG_VERT, fragmentShader: AG_FRAG, transparent: true, depthWrite: false, fog: true, side: o.side || THREE.FrontSide });
   AG.mats.push(m);
@@ -232,47 +232,36 @@ function agAddMesh(mesh, primary) {
   WD.scene.add(mesh); return mesh;
 }
 
-// ---------------------------------------------------------------- malla del agua con profundidad por vértice
-function agWaterGeo(m, X, skipFromZ) {
-  const sub = 8, cells = new Set(), isW = (cx, cz) => cells.has(cx + ',' + cz);
-  const inc = [];
-  for (let y = 0; y < m.h; y++) for (let x = 0; x < m.w; x++) {
-    let any = false; for (let dy = -1; dy <= 1 && !any; dy++) for (let dx = -1; dx <= 1; dx++) { const k = X.kind[Math.min(m.h - 1, Math.max(0, y + dy)) * m.w + Math.min(m.w - 1, Math.max(0, x + dx))]; if (k === 'W') { any = true; break; } }
-    if (!any) continue;
-    for (let j = 0; j < sub; j++) for (let i = 0; i < sub; i++) {
-      const gx = x * sub + i, gz = y * sub + j, cx = x - .5 + (i + .5) / sub, cz = y - .5 + (j + .5) / sub;
-      if (skipFromZ !== undefined && cz > skipFromZ) continue;
-      if (X.cls(cx, cz) !== 'W') continue;
-      cells.add(gx + ',' + gz); inc.push([gx, gz]);
-    }
+// ---------------------------------------------------------------- malla del agua (sigue la orilla curva del terreno)
+// Rejilla de 1/8 de casilla sobre todo el área ampliada; cada vértice lleva su profundidad
+// (0 justo en la orilla). Más allá del margen, el mar sigue con celdas grandes hasta el horizonte.
+function agWaterGeo(m, X) {
+  const sub = 8, M = X.M, x0 = -M - .5, z0 = -M - .5, NX = X.EW * sub, NZ = X.EH * sub;
+  const wet = new Uint8Array((NX + 1) * (NZ + 1)), dep = new Float32Array((NX + 1) * (NZ + 1));
+  for (let j = 0; j <= NZ; j++) for (let i = 0; i <= NX; i++) {
+    const x = x0 + i / sub, z = z0 + j / sub, k = j * (NX + 1) + i;
+    if (X.cls(x, z) === 'W') { wet[k] = 1; dep[k] = Math.max(.012, X.depth(x, z)); }
   }
-  if (!inc.length) return null;
-  const vid = new Map(), pos = [], dep = [], idx = [];
-  const V = (gx, gz) => {
-    const k = gx + ',' + gz; if (vid.has(k)) return vid.get(k);
-    const x = gx / sub - .5, z = gz / sub - .5;
-    const edge = !(isW(gx - 1, gz - 1) && isW(gx, gz - 1) && isW(gx - 1, gz) && isW(gx, gz));
-    let d = edge ? 0 : Math.max(.05, X.bil(X.dLand, x, z) - .42);
-    if (!edge && skipFromZ !== undefined && z >= skipFromZ - .001) d = Math.max(d, .05);
-    const id = pos.length / 3; pos.push(x, 0, z); dep.push(d); vid.set(k, id); return id;
-  };
-  for (const [gx, gz] of inc) { const a = V(gx, gz), b = V(gx + 1, gz), c = V(gx, gz + 1), d = V(gx + 1, gz + 1); idx.push(a, c, b, b, c, d); }
-  // en el borde con el mar abierto la profundidad no es cero
-  if (skipFromZ !== undefined) for (let i = 0; i < dep.length; i++) if (Math.abs(pos[i * 3 + 2] - skipFromZ) < .001) dep[i] = Math.max(.05, X.bil(X.dLand, pos[i * 3], skipFromZ - .02) - .42);
-  // suavizado de la profundidad para que la espuma siga una curva
-  const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setAttribute('aDepth', new THREE.Float32BufferAttribute(dep, 1)); g.setIndex(idx);
-  g.computeBoundingSphere();
-  return g;
-}
-function agSeaGeo(m, X, seaZ) {
-  const W = m.w + 100, H = 50, sx = 130, sz = 50, g = new THREE.PlaneGeometry(W, H, sx, sz); g.rotateX(-PI / 2);
-  const p = g.attributes.position, dep = new Float32Array(p.count), cx = m.w / 2 - .5, cz = seaZ + H / 2;
-  for (let i = 0; i < p.count; i++) {
-    const x = p.getX(i) + cx, z = p.getZ(i) + cz; p.setX(i, x); p.setZ(i, z);
-    const base = Math.max(.05, X.bil(X.dLand, Math.max(0, Math.min(m.w - 1, x)), seaZ - .02) - .42);
-    dep[i] = base + Math.max(0, z - seaZ) * .55 + (x < -.5 || x > m.w - .5 ? 1.5 : 0);
+  const pos = [], dp = [], idx = [], vid = new Int32Array((NX + 1) * (NZ + 1)).fill(-1);
+  const V = k => { if (vid[k] >= 0) return vid[k]; const i = k % (NX + 1), j = (k / (NX + 1)) | 0; vid[k] = pos.length / 3; pos.push(x0 + i / sub, 0, z0 + j / sub); dp.push(wet[k] ? dep[k] : 0); return vid[k]; };
+  for (let j = 0; j < NZ; j++) for (let i = 0; i < NX; i++) {
+    const a = j * (NX + 1) + i, b = a + 1, c = a + NX + 1, d = c + 1;
+    if (!(wet[a] || wet[b] || wet[c] || wet[d])) continue;
+    const A = V(a), Bv = V(b), Cv = V(c), D = V(d); idx.push(A, Cv, Bv, Bv, Cv, D);
   }
-  g.setAttribute('aDepth', new THREE.BufferAttribute(dep, 1)); g.computeBoundingSphere();
+  // mar abierto fuera del área ampliada
+  const ext = 60, xa = x0 - ext, xb = x0 + X.EW + ext, za = z0 - ext, zb = z0 + X.EH + ext, cell = 1;
+  const seaAt = (x, z) => X.tk(Math.round(x), Math.round(z)) === 'W';
+  const sv = new Map(), SV = (x, z, d) => { const key = x + ',' + z; if (sv.has(key)) return sv.get(key); const id = pos.length / 3; pos.push(x, 0, z); dp.push(d); sv.set(key, id); return id; };
+  for (let z = za; z < zb; z += cell) for (let x = xa; x < xb; x += cell) {
+    if (x >= x0 && x + cell <= x0 + X.EW && z >= z0 && z + cell <= z0 + X.EH) continue;
+    if (!seaAt(x + cell / 2, z + cell / 2)) continue;
+    const dd = (px, pz) => { const inside = px >= x0 && px <= x0 + X.EW && pz >= z0 && pz <= z0 + X.EH; return inside ? Math.max(.3, X.depth(px, pz)) : 2.5; };
+    const A = SV(x, z, dd(x, z)), Bv = SV(x + cell, z, dd(x + cell, z)), Cv = SV(x, z + cell, dd(x, z + cell)), D = SV(x + cell, z + cell, dd(x + cell, z + cell));
+    idx.push(A, Cv, Bv, Bv, Cv, D);
+  }
+  if (!idx.length) return null;
+  const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setAttribute('aDepth', new THREE.Float32BufferAttribute(dp, 1)); g.setIndex(idx); g.computeBoundingSphere();
   return g;
 }
 
@@ -280,41 +269,52 @@ function agSeaGeo(m, X, seaZ) {
 function agRipple(x, z, amp = 1) { const v = AG.rip[AG.ripI++ % AG_RIPS]; v.set(x, z, TIMEU.value, amp); }
 
 // ---------------------------------------------------------------- charcos
+// Formas orgánicas (varias manchas unidas), barro oscuro y brillante alrededor, reflejo de espejo.
 function agPuddles(m, T) {
-  const r = mulberry(m.w * 31 + m.h * 7), list = [];
-  const n = { veloria: 4, bosque: 7, lago: 4, cumbre: 9, ruinas: 5 }[m.id] || 0;
+  const X = T.X, r = mulberry(m.w * 31 + m.h * 7), list = [];
+  const n = { veloria: 5, bosque: 8, lago: 5, cumbre: 10, ruinas: 6 }[m.id] || 0;
   const cand = [];
-  for (let y = 1; y < m.h - 1; y++) for (let x = 1; x < m.w - 1; x++) if (m.grid[y][x] === 'P' && !m.warps[x + ',' + y] && !m.objs.some(o => o.x === x && o.y === y)) cand.push([x, y]);
-  for (let i = 0; i < n && cand.length; i++) { const k = (r() * cand.length) | 0, [x, y] = cand.splice(k, 1)[0]; list.push([x + (r() - .5) * .3, y + (r() - .5) * .3, .34 + r() * .24, r() * 9]); }
+  for (let y = 1; y < m.h - 1; y++) for (let x = 1; x < m.w - 1; x++) if (m.grid[y][x] === 'P' && !m.warps[x + ',' + y] && !m.objs.some(o => Math.abs(o.x - x) < 2 && Math.abs(o.y - y) < 2) && X.cls(x, y) === 'P') cand.push([x, y]);
+  for (let i = 0; i < n && cand.length; i++) {
+    const k = (r() * cand.length) | 0, [x, y] = cand.splice(k, 1)[0];
+    for (let j = cand.length - 1; j >= 0; j--) if (Math.abs(cand[j][0] - x) + Math.abs(cand[j][1] - y) < 3) cand.splice(j, 1);
+    list.push([x + (r() - .5) * .3, y + (r() - .5) * .3, .42 + r() * .3, r() * 9, .7 + r() * .5]);
+  }
   if (!list.length) return [];
-  // suelo mojado y oscuro alrededor de cada charco (se pinta una vez en la textura del suelo)
+  const shape = (seed, a, el) => 1 + .2 * Math.sin(a * 2 + seed) + .14 * Math.sin(a * 3 + seed * 1.7) + .08 * Math.sin(a * 5 + seed * 2.3) + .05 * Math.sin(a * 9 + seed);
+  // barro mojado: más oscuro y más liso (brilla) alrededor de cada charco; se pinta una vez
   if (!T.wet) {
-    T.wet = true; const cv = T.map.image, g = cv.getContext('2d'), px = cv.width / m.w;
-    g.save(); g.globalCompositeOperation = 'multiply'; g.filter = 'blur(' + (px * .12 | 0) + 'px)';
-    for (const [x, z, rad] of list) { g.fillStyle = 'rgb(120,112,100)'; g.beginPath(); g.ellipse((x + .5) * px, (z + .5) * px, rad * 1.35 * px, rad * 1.15 * px, 0, 0, PI * 2); g.fill(); }
-    g.restore(); T.map.needsUpdate = true;
+    T.wet = true; const cv = T.map.image, g = cv.getContext('2d'), px = cv.width / X.EW, gr = T.rough.image.getContext('2d');
+    for (const [x, z, rad, seed, el] of list) {
+      const cx = (x + X.M + .5) * px, cz = (z + X.M + .5) * px, path = k => { const p = new Path2D(); for (let i = 0; i <= 40; i++) { const a = i / 40 * PI * 2, rr = rad * shape(seed, a) * k * px; const xx = cx + Math.cos(a) * rr * el, zz = cz + Math.sin(a) * rr / el; i ? p.lineTo(xx, zz) : p.moveTo(xx, zz); } return p; };
+      g.save(); g.globalCompositeOperation = 'multiply'; g.filter = 'blur(' + (px * .1 | 0) + 'px)'; g.fillStyle = 'rgb(196,186,170)'; g.fill(path(1.5)); g.fillStyle = 'rgb(172,160,142)'; g.fill(path(1.08)); g.restore();
+      gr.save(); gr.filter = 'blur(' + (px * .08 | 0) + 'px)'; gr.fillStyle = 'rgb(70,70,70)'; gr.fill(path(1.35)); gr.restore();
+    }
+    T.map.needsUpdate = true; T.rough.needsUpdate = true;
   }
   const pos = [], dep = [], idx = [];
-  for (const [px, pz, rad, seed] of list) {
-    const seg = 28, c = pos.length / 3; pos.push(px, 0, pz); dep.push(.1);
+  for (const [px, pz, rad, seed, el] of list) {
+    const seg = 40, c = pos.length / 3; pos.push(px, 0, pz); dep.push(.16);
     for (let i = 0; i < seg; i++) {
-      const a = i / seg * PI * 2, rr = rad * (1 + .22 * Math.sin(a * 3 + seed) + .12 * Math.sin(a * 5 + seed * 2)) * (1.25 - .25 * Math.abs(Math.cos(a)));
-      pos.push(px + Math.cos(a) * rr * .6, 0, pz + Math.sin(a) * rr * .6); dep.push(.07);
-      pos.push(px + Math.cos(a) * rr, 0, pz + Math.sin(a) * rr); dep.push(0);
+      const a = i / seg * PI * 2, rr = rad * shape(seed, a), cs = Math.cos(a) * el, sn = Math.sin(a) / el;
+      pos.push(px + cs * rr * .55, 0, pz + sn * rr * .55); dep.push(.11);
+      pos.push(px + cs * rr * .85, 0, pz + sn * rr * .85); dep.push(.05);
+      pos.push(px + cs * rr, 0, pz + sn * rr); dep.push(0);
     }
     for (let i = 0; i < seg; i++) {
-      const a = c + 1 + i * 2, b = c + 1 + ((i + 1) % seg) * 2;
-      idx.push(c, b, a, a, b, a + 1, b, b + 1, a + 1);
+      const a = c + 1 + i * 3, b = c + 1 + ((i + 1) % seg) * 3;
+      idx.push(c, b, a, a, b, a + 1, b, b + 1, a + 1, a + 1, b + 1, a + 2, b + 1, b + 2, a + 2);
     }
   }
   const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setAttribute('aDepth', new THREE.Float32BufferAttribute(dep, 1)); g.setIndex(idx); g.computeBoundingSphere();
-  const mat = agMaterial({ refl: true, ground: T.map, wave: 0, foam: 0, mirror: 1, rain: m.weather === 'rain' ? 1 : 0, opacity: .92, pal: { deep: '#3a3a30', mid: '#5a5a48' } });
-  const mesh = new THREE.Mesh(g, mat); mesh.position.y = .012 - AG.level; mesh.position.y = .012; agAddMesh(mesh, false);
-  // pisar un charco: salpica
+  const mat = agMaterial({ refl: true, ground: T.map, wave: 0, foam: 0, mirror: 1, rain: m.weather === 'rain' ? 1 : .15, opacity: .95, pal: { deep: '#1e2226', mid: '#3a3e3a' } });
+  const mesh = new THREE.Mesh(g, mat); mesh.position.y = .014; agAddMesh(mesh, false);
+  // gotas que caen de vez en cuando y pisadas que salpican
   let last = 0;
   WD.dyn.push(t => {
+    if (Math.random() < .015) { const [px, pz, rad] = list[(Math.random() * list.length) | 0]; agRipple(px + (Math.random() - .5) * rad, pz + (Math.random() - .5) * rad, .5); }
     if (t - last < .28 || !P.move) return;
-    for (const [px, pz, rad] of list) if (Math.hypot(P.wx - px, P.wz - pz) < rad * 1.05) { agRipple(P.wx, P.wz, 1.4); last = t; break; }
+    for (const [px, pz, rad] of list) if (Math.hypot(P.wx - px, P.wz - pz) < rad * 1.1) { agRipple(P.wx, P.wz, 1.5); last = t; break; }
   });
   return list;
 }
@@ -324,13 +324,17 @@ function agLife(m, X) {
   if (m.biome !== 'grass' && m.biome !== 'forest') return;
   const r = mulberry(m.w * 53 + 11), pads = [], reeds = [], deepPts = [];
   const sea = m.id === 'veloria';
+  const bridge = (x, z) => (m.grid[Math.round(z)] || [])[Math.round(x)] === 'B';
   for (let y = 0; y < m.h; y++) for (let x = 0; x < m.w; x++) {
-    if (X.kind[y * m.w + x] !== 'W' || m.grid[y][x] === 'B') continue;
-    const d = X.dLand[y * m.w + x];
-    if (d >= 2) deepPts.push([x, y]);
-    if (sea) continue;
-    if (d >= 2 && d <= 3 && r() < .3) for (let k = 0; k < 2 + (r() * 3 | 0); k++) pads.push([x + (r() - .5) * .8, y + (r() - .5) * .8, .1 + r() * .08, r() * 6, r() < .22]);
-    if (d === 1 && r() < .55) for (let k = 0; k < 5; k++) reeds.push([x + (r() - .5) * .9, y + (r() - .5) * .9, .45 + r() * .4, r() * 6]);
+    if (X.dWater[y * m.w + x] > 1) continue;
+    for (let k = 0; k < 10; k++) {
+      const px = x + r() - .5, pz = y + r() - .5; if (bridge(px, pz) || X.cls(px, pz) !== 'W') continue;
+      const d = X.depth(px, pz);
+      if (d > 1.4 && k < 2) deepPts.push([px, pz]);
+      if (sea) continue;
+      if (d > .9 && d < 2.6 && r() < .05) { const n = 2 + (r() * 4 | 0), cx = px, cz = pz; for (let q = 0; q < n; q++) { const qx = cx + (r() - .5) * .7, qz = cz + (r() - .5) * .7; if (X.cls(qx, qz) === 'W' && X.depth(qx, qz) > .5) pads.push([qx, qz, .08 + r() * .09, r() * 6, r() < .25]); } }
+      if (d < .38 && r() < .4 * (1 - d / .38) * (m.biome === 'forest' ? 1.3 : 1)) reeds.push([px, pz, .38 + r() * .45, r() * 6]);
+    }
   }
   const dmy = new THREE.Object3D(), c = new THREE.Color();
   // nenúfares
@@ -400,16 +404,11 @@ function agBuild(m, T) {
   const S = WD.scene, X = T.X;
   const rain = m.weather === 'rain' ? 1 : 0;
   const pal = m.id === 'lago' ? { deep: '#0a4a5a', mid: '#2a9aa0' } : m.biome === 'forest' ? { deep: '#0e3a2e', mid: '#2a7a5a' } : m.biome === 'stone' ? { deep: '#10283c', mid: '#3a6a88' } : { deep: '#08344e', mid: '#1c8aa0' };
-  let seaZ;
-  for (let y = 0; y < m.h; y++) if (m.grid[y].every(t => t === 'W')) { seaZ = y - .5; break; }
-  const wg = agWaterGeo(m, X, seaZ);
-  if (wg) { const mesh = new THREE.Mesh(wg, agMaterial({ refl: true, ground: T.map, rain, pal })); mesh.position.y = AG.level; agAddMesh(mesh, true); }
-  if (seaZ !== undefined) {
-    const sea = new THREE.Mesh(agSeaGeo(m, X, seaZ), agMaterial({ refl: true, ground: T.map, rain, pal, wave: 1.6 })); sea.position.y = AG.level; agAddMesh(sea, !wg);
-    const bed = new THREE.Mesh(new THREE.PlaneGeometry(m.w + 100, 50), new THREE.MeshLambertMaterial({ color: 0x0c2c3a })); bed.rotation.x = -PI / 2; bed.position.set(m.w / 2 - .5, -.02, seaZ + 25); S.add(bed);
-  }
+  const hasSea = m.grid[m.h - 1].every(t => t === 'W') || m.grid[0].every(t => t === 'W');
+  const wg = agWaterGeo(m, X);
+  if (wg) { const mesh = new THREE.Mesh(wg, agMaterial({ refl: true, ground: T.map, rain, pal, wave: hasSea ? 1.3 : 1 })); mesh.position.y = AG.level; agAddMesh(mesh, true); }
   const pud = agPuddles(m, T);
-  if (!wg && seaZ === undefined && AG.meshes.length) AG.meshes[0].onBeforeRender = (r, s, c) => agReflect(r, s, c);
+  if (!wg && AG.meshes.length) AG.meshes[0].onBeforeRender = (r, s, c) => agReflect(r, s, c);
   agLife(m, X);
   // luz del sol y del cielo para el shader, cada fotograma
   const sd = new THREE.Vector3();
