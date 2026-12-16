@@ -119,9 +119,11 @@ function npcBlenderModel(id) {
 }
 
 // Pone el modelo 3D en el personaje del NPC y oculta su sprite
-function attachNpcModel(n) {
+function attachInteriorModel(n) {
   const m = npcBlenderModel(n.id) || npcModel(n.look); if (!m) return;
-  n.ch.g.add(m); n.ch.model = m; n.ch.m.material.visible = false;
+  const mats = new Set(); m.traverse(o => { if (o.isMesh) mats.add(o.material); });
+  m.userData.mats = [...mats]; // para poder desvanecerlo, como los demás modelos
+  n.ch.g.add(m); n.ch.model = m; n.ch.interior3d = true; n.ch.m.material.visible = false;
   m.userData.yaw = m.rotation.y = Math.atan2(...DIRS[n.ch.dir]);
   m.userData.lx = n.wx; m.userData.lz = n.wz;
 }

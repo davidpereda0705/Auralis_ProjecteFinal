@@ -28,13 +28,15 @@ function shade(hex, k) {
 
 /* ---------- OPCIONES ---------- */
 const OPT_KEY = 'auralis_opts_v1';
-const OPT = Object.assign({ music: 6, sfx: 8, text: 1, pixel: 1, shadows: 1, particles: 1, hints: 1 }, (() => { try { return JSON.parse(localStorage.getItem(OPT_KEY)) || {}; } catch (e) { return {}; } })());
+const OPT = Object.assign({ music: 6, sfx: 8, text: 1, pixel: 0, shadows: 1, particles: 1, hints: 1 }, (() => { try { return JSON.parse(localStorage.getItem(OPT_KEY)) || {}; } catch (e) { return {}; } })());
 function saveOpts() { try { localStorage.setItem(OPT_KEY, JSON.stringify(OPT)); } catch (e) {} }
 const TEXT_SPEEDS = [{ n: 'LENTA', ms: 38 }, { n: 'NORMAL', ms: 20 }, { n: 'RÁPIDA', ms: 8 }, { n: 'INSTANTÁNEA', ms: 0 }];
+// El estilo por defecto pasa a ser NÍTIDO, también en navegadores que ya tenían opciones guardadas
+if (!OPT.nitido) { OPT.pixel = 0; OPT.nitido = 1; }
 const PIXEL_MODES = [{ n: 'NÍTIDO', px: 1 }, { n: 'SUAVE', px: 1.6 }, { n: 'RETRO', px: 2.6 }];
 
 /* ---------- RENDER ---------- */
-const renderer = new THREE.WebGLRenderer({ canvas: $('#c'), antialias: false, powerPreference: 'high-performance' });
+const renderer = new THREE.WebGLRenderer({ canvas: $('#c'), antialias: true, powerPreference: 'high-performance' });
 renderer.shadowMap.enabled = true; renderer.shadowMap.type = THREE.PCFSoftShadowMap;
 const TIMEU = { value: 0 };
 const cameras = [];

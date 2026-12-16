@@ -562,7 +562,7 @@ function buildWorld(id) {
     const n = Object.assign({}, n0); n.dir0 = n.dir; n.wx = n.x; n.wz = n.y; n.timer = 2 + Math.random() * 3; n.home = [n.x, n.y];
     n.visible = !n.cond || n.cond(); if (n.hideAfter && n.trainer && G.defeated[n.id]) n.visible = false;
     n.ch = makeChar(n.look); n.ch.dir = n.dir; setTex(n.ch); n.ch.g.visible = n.visible; n.ch.g.position.set(n.x, 0, n.y);
-    if (INTERIOR_3D.has(id)) attachNpcModel(n); // NPC de casas y edificios en 3D
+    if (INTERIOR_3D.has(id) && !n.ch.model) attachInteriorModel(n); // NPC de casas y edificios en 3D
     WD.npcs.push(n);
   });
   WD.emote = emoteMesh('!'); WD.emoteQ = emoteMesh('?'); S.add(WD.emote, WD.emoteQ);
@@ -764,7 +764,7 @@ function updateWorld(dt, T) {
       }
     }
     n.ch.g.position.set(n.wx, 0, n.wz);
-    if (n.ch.model) animNpc(n, dt, T);
+    if (n.ch.model) (n.ch.interior3d ? animNpc3d : animNpc)(n, dt, T);
   }
   WD.dyn.forEach(fn => fn(T));
   if (WD.waterTex) WD.waterTex.offset.set((T * .05) % 1, (T * .02) % 1);
