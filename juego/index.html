@@ -55,11 +55,9 @@
 <script src="js/audio.js"></script>
 <script src="js/ui.js"></script>
 <script src="js/maps.js"></script>
-<script src="js/interiores3d.js"></script>  const real = typeof riIs === 'function' && riIs(m);
-  if (real) { riLights(m); buildRealInterior(m); }
-  // suelo
-  else { const gm = new THREE.Mesh(new THREE.PlaneGeometry(m.w, m.h), new THREE.MeshLambertMaterial({ map: tex(paintGround(m)) }));
-  gm.rotation.x = -PI / 2; gm.position.set(m.w / 2 - .5, 0, m.h / 2 - .5); gm.receiveShadow = true; S.add(gm); }<script src="js/world.js"></script>
+<script src="js/interiores3d.js"></script>
+<script src="js/domo3d.js"></script>
+<script src="js/world.js"></script>
 <script src="js/battle.js"></script>
 <script src="js/main.js"></script>
 </body>
