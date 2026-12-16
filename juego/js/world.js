@@ -178,6 +178,7 @@ function buildTerrainBits(m) {
 }
 
 function buildBuilding(b) {
+  if (typeof buildBuildingReal === 'function' && buildBuildingReal(b)) return; // edificios3d.js
   const cx = b.x + (b.w - 1) / 2, cz = b.y + (b.h - 1) / 2, front = b.y + b.h - .5;
   const S = WD.scene;
   if (b.style === 'domo') {
