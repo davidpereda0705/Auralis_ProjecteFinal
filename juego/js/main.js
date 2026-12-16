@@ -27,7 +27,7 @@ async function trainerEvent(n, spotted) {
   const r = await battle({ trainer: Object.assign({ look: n.look }, T) });
   if (r === 'win') {
     G.defeated[n.id] = true; save();
-    if (n.hideAfter) { await say(`${T.name}: ¡Nos veremos pronto!`); await tween(400, k => n.ch.m.material.opacity = 1 - k); removeNpc(n); n.ch.m.material.opacity = 1; }
+    if (n.hideAfter) { await say(`${T.name}: ¡Nos veremos pronto!`); await tween(400, k => setCharOpacity(n.ch, 1 - k)); removeNpc(n); setCharOpacity(n.ch, 1); }
   }
   return r;
 }
@@ -167,7 +167,7 @@ const TALK = {
     const r1 = await battle({ trainer: { name: 'KAEL', look: 'kael', team: 'kael1', money: 200, lose: '¡¿Qué?! ¡Pero si tenía ventaja!', win: '¡Ja! ¡Lo sabía!', music: 'trainer' }, noBlackout: true });
     if (r1 === 'win') await say('KAEL: Bah... Ha sido suerte. ¡Me voy a entrenar al Bosque Susurro! ¡La próxima vez te machaco!');
     else { await say('KAEL: ¡Te lo dije! La ventaja de tipo lo es todo.'); await say('KAEL: ¡Me voy a entrenar al Bosque Susurro! ¡A ver si para la próxima me lo pones más difícil!'); }
-    await tween(300, kk => k.ch.m.material.opacity = 1 - kk); removeNpc(k);
+    await tween(300, kk => setCharOpacity(k.ch, 1 - kk)); removeNpc(k);
     await say('INVESTIGADORA NARA: Kael es muy impulsivo, pero tiene talento. Será un buen rival para ti.');
     await say('INVESTIGADORA NARA: Toma, necesitarás esto para tu viaje.');
     G.bag.auraball = (G.bag.auraball || 0) + 10; G.bag.pocion = (G.bag.pocion || 0) + 3; sfx('item');

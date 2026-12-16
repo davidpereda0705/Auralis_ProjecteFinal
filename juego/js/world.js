@@ -328,7 +328,9 @@ function makeChar(look) {
   const m = new THREE.Mesh(geo, new THREE.MeshBasicMaterial({ alphaTest: .5, side: THREE.DoubleSide })); m.rotation.x = -.5;
   const sh = new THREE.Mesh(SHADOW_GEO, SHADOW_MAT); sh.rotation.x = -PI / 2; sh.position.y = .015;
   const g = new THREE.Group(); g.add(m, sh); WD.scene.add(g);
-  const ch = { g, m, look, dir: 'down', frame: 0, key: '' }; setTex(ch); return ch;
+  const ch = { g, m, look, dir: 'down', frame: 0, key: '' }; setTex(ch);
+  if (look !== 'player') attachNpcModel(ch);
+  return ch;
 }
 /* ---------- personaje principal en 3D (Blender/explorador_pro.fbx) ---------- */
 // Se usa una única instancia (lleva esqueleto) y se anima moviendo los huesos por código.
@@ -336,19 +338,65 @@ const PLAYER_HEIGHT = 1.38; // misma altura que el sprite del entrenador
 const PLAYER_BONES = ['hips', 'spine', 'chest', 'head', 'upperarmL', 'forearmL', 'upperarmR', 'forearmR', 'thighL', 'shinL', 'footL', 'thighR', 'shinR', 'footR'];
 function playerModel() {
   const m = MODEL.explorador; if (!m) return null;
-  if (!m.userData.rig) {
-    // posición de reposo de cada hueso (orientación local y respecto al modelo), antes de girarlo o moverlo
-    m.updateMatrixWorld(true);
-    const rig = {}, key = s => s.replace(/[^a-z]/gi, '').toLowerCase();
-    m.traverse(o => {
-      if (o.isSkinnedMesh) o.frustumCulled = false;
-      if (!o.isBone) return;
-      const n = PLAYER_BONES.find(b => key(b) === key(o.name));
-      if (n && !rig[n]) rig[n] = { b: o, q0: o.quaternion.clone(), Wi: o.getWorldQuaternion(new THREE.Quaternion()).invert(), W: o.getWorldQuaternion(new THREE.Quaternion()) };
-    });
-    m.userData.rig = rig; m.rotation.order = 'YXZ';
-  }
+  if (!m.userData.rig) makeRig(m);
   return m;
+}
+// Posición de reposo de cada hueso (orientación local y respecto al modelo), antes de girarlo o moverlo.
+// El modelo no debe estar girado ni dentro de la escena al llamarla.
+function makeRig(m) {
+  m.updateMatrixWorld(true);
+  const rig = {}, key = s => s.replace(/[^a-z]/gi, '').toLowerCase();
+  m.traverse(o => {
+    if (o.isSkinnedMesh) o.frustumCulled = false;
+    if (!o.isBone) return;
+    const n = PLAYER_BONES.find(b => key(b) === key(o.name));
+    if (n && !rig[n]) rig[n] = { b: o, q0: o.quaternion.clone(), Wi: o.getWorldQuaternion(new THREE.Quaternion()).invert(), W: o.getWorldQuaternion(new THREE.Quaternion()) };
+  });
+  m.userData.rig = rig; m.rotation.order = 'YXZ';
+  return m;
+}
+/* ---------- personajes importantes en 3D (assets/models/npc_<look>.glb, creados con crear-personajes.py) ---------- */
+const NPC_SCALE = { nara: .97, master: 1.02 }; // altura respecto al explorador
+// Copia de un modelo con esqueleto: cada copia lleva sus propios huesos y materiales
+function cloneRigged(src) {
+  const c = src.clone(true), bones = {}, mats = new Map();
+  c.traverse(o => { if (o.isBone) bones[o.name] = o; });
+  c.traverse(o => {
+    if (!o.isMesh) return;
+    if (!mats.has(o.material)) mats.set(o.material, o.material.clone());
+    o.material = mats.get(o.material);
+    if (o.isSkinnedMesh) {
+      const sk = o.skeleton;
+      o.bind(new THREE.Skeleton(sk.bones.map(b => bones[b.name]), sk.boneInverses.map(b => b.clone())), o.bindMatrix);
+      o.frustumCulled = false;
+    }
+  });
+  c.userData.mats = [...mats.values()];
+  return c;
+}
+function attachNpcModel(ch) {
+  const base = MODEL['npc_' + ch.look]; if (!base) return; // sin modelo 3D se queda el sprite
+  const m = makeRig(cloneRigged(base));
+  m.scale.setScalar(PLAYER_HEIGHT * (NPC_SCALE[ch.look] || 1));
+  ch.g.add(m); ch.model = m; ch.m.material.visible = false;
+  ch.walk = 0; ch.ph = 0; ch.t0 = Math.random() * 10; ch.snap = true;
+}
+// Opacidad de un personaje (sprite o modelo 3D), para que aparezca o desaparezca poco a poco
+function setCharOpacity(ch, op) {
+  ch.m.material.opacity = op;
+  if (!ch.model) return;
+  for (const mt of ch.model.userData.mats) {
+    const tr = op < 1;
+    if (tr !== mt.transparent) { mt.transparent = tr; mt.needsUpdate = true; }
+    mt.opacity = op; mt.depthWrite = !tr;
+  }
+}
+// Anima un NPC con modelo 3D: anda cuando se mueve entre casillas y respira cuando está quieto
+function animNpc(n, dt, T) {
+  const ch = n.ch;
+  const spd = ch.px === undefined ? 0 : Math.hypot(n.wx - ch.px, n.wz - ch.pz) / Math.max(dt, 1e-3);
+  ch.px = n.wx; ch.pz = n.wz;
+  animWalker(ch, dt, T + ch.t0, spd > .3 ? spd : 0, 0);
 }
 // Gira un hueso 'ang' radianes alrededor de un eje expresado en el espacio del modelo (X = lateral, Y = vertical)
 const _pq = new THREE.Quaternion(), _pa = { x: new THREE.Vector3(1, 0, 0), y: new THREE.Vector3(0, 1, 0) };
@@ -366,13 +414,18 @@ function attachPlayerModel(ch) {
 }
 // Ciclo de andar/correr procedural: piernas, brazos y torso; respiración en reposo
 function animPlayer(dt, T) {
-  const ch = P.ch, m = ch && ch.model; if (!m) return;
-  const rig = m.userData.rig, mv = P.move;
+  const ch = P.ch; if (!ch || !ch.model) return;
+  animWalker(ch, dt, T, P.move ? 1 / P.move.dur : 0, held.run ? 1 : 0);
+}
+// spd = casillas por segundo (0 = quieto)
+function animWalker(ch, dt, T, spd, run) {
+  const m = ch.model, rig = m.userData.rig;
   const [dx, dz] = DIRS[ch.dir]; ch.yaw = Math.atan2(dx, dz);
+  if (ch.snap) { m.rotation.y = ch.yaw; ch.snap = false; }
   m.rotation.y = angLerp(m.rotation.y, ch.yaw, Math.min(1, dt * 16));
-  ch.walk += ((mv ? 1 : 0) - ch.walk) * Math.min(1, dt * 10);
-  if (mv) ch.ph += dt * PI / mv.dur; // un paso (una casilla) = medio ciclo
-  const w = ch.walk, run = held.run ? 1 : 0, s = Math.sin(ch.ph), c = Math.cos(ch.ph);
+  ch.walk += ((spd ? 1 : 0) - ch.walk) * Math.min(1, dt * 10);
+  ch.ph += dt * PI * spd; // un paso (una casilla) = medio ciclo
+  const w = ch.walk, s = Math.sin(ch.ph), c = Math.cos(ch.ph);
   const leg = (.5 + run * .2) * w, arm = (.42 + run * .25) * w, br = Math.sin(T * 2.2);
   // piernas (ángulo positivo = hacia atrás); la rodilla se dobla al adelantar la pierna
   poseBone(rig, 'thighL', 'x', s * leg); poseBone(rig, 'thighR', 'x', -s * leg);
@@ -386,7 +439,7 @@ function animPlayer(dt, T) {
   poseBone(rig, 'spine', 'y', s * .1 * w);
   poseBone(rig, 'chest', 'x', br * .025 * (1 - w) + (.06 + run * .12) * w); // positivo = hacia delante
   poseBone(rig, 'head', 'y', Math.sin(T * .7) * .12 * (1 - w));
-  m.position.y = Math.abs(c) * .035 * w * PLAYER_HEIGHT;
+  m.position.y = Math.abs(c) * .035 * w * m.scale.y;
 }
 function setTex(ch) { const k = ch.look + ch.dir + ch.frame; if (k === ch.key) return; ch.key = k; ch.m.material.map = personTex(ch.look, ch.dir, ch.frame); ch.m.material.needsUpdate = true; }
 function makeFollower() {
@@ -697,6 +750,7 @@ function updateWorld(dt, T) {
       }
     }
     n.ch.g.position.set(n.wx, 0, n.wz);
+    if (n.ch.model) animNpc(n, dt, T);
   }
   WD.dyn.forEach(fn => fn(T));
   if (WD.waterTex) WD.waterTex.offset.set((T * .05) % 1, (T * .02) % 1);
