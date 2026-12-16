@@ -96,7 +96,8 @@ function npcModel(look) {
 
 // Personajes modelados en Blender (assets/models/crear-personajes-interiores.py): id del NPC -> [modelo, altura]
 const NPC_BLENDER = {
-  grandpa: ['npc_abuelo', 1.33], nara: ['npc_nara', 1.4], assist: ['npc_ayudante', 1.38], nurse: ['npc_enfermera', 1.42],
+  // Nara y Mamá usan los modelos con esqueleto de crear-personajes.py (world.js: attachNpcModel)
+  grandpa: ['npc_abuelo', 1.33], assist: ['npc_ayudante', 1.38], nurse: ['npc_enfermera', 1.42],
   s_old: ['npc_sabio', 1.45], clerk: ['npc_dependiente', 1.42], t_kid: ['npc_nino', 1.08],
 };
 // Copia del modelo de Blender con materiales propios y sus piezas articuladas localizadas por nombre
@@ -118,10 +119,12 @@ function npcBlenderModel(id) {
   return root;
 }
 
-// Pone el modelo 3D en el personaje del NPC y oculta su sprite
-function attachNpcModel(n) {
+// Pone el modelo 3D de interior en el personaje del NPC y oculta su sprite.
+// (Distinto nombre que attachNpcModel de world.js, que pone los modelos con esqueleto.)
+function attachInteriorModel(n) {
   const m = npcBlenderModel(n.id) || npcModel(n.look); if (!m) return;
-  n.ch.g.add(m); n.ch.model = m; n.ch.m.material.visible = false;
+  if (n.ch.model) n.ch.g.remove(n.ch.model); // sustituye al modelo con esqueleto, si lo tenía
+  n.ch.g.add(m); n.ch.model = m; n.ch.interior3d = true; n.ch.m.material.visible = false;
   m.userData.yaw = m.rotation.y = Math.atan2(...DIRS[n.ch.dir]);
   m.userData.lx = n.wx; m.userData.lz = n.wz;
 }
