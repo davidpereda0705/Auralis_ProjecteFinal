@@ -297,7 +297,7 @@ function exDetail(m, X) {
   if (pebbles.length) {
     const im = new THREE.InstancedMesh(new THREE.DodecahedronGeometry(1, 0), exStd({ roughness: .8 }), pebbles.length);
     pebbles.forEach(([x, z, s, ry], i) => { d.position.set(x, s * .3, z); d.rotation.set(ry, ry * 2, 0); d.scale.set(s, s * .6, s * 1.2); d.updateMatrix(); im.setMatrixAt(i, d.matrix); const g = .55 + exH(i, 3) * .3; im.setColorAt(i, c.setRGB(g, g * .97, g * .92)); });
-    im.castShadow = true; im.receiveShadow = true; WD.scene.add(im);
+    im.castShadow = false; im.receiveShadow = true; WD.scene.add(im); // piedrecitas: su sombra no se ve y cuesta
   }
 }
 

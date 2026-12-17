@@ -136,7 +136,8 @@ function buildTerrainBits(m) {
   }
   const gcol = { grass: [.27, .55, .32], forest: [.29, .6, .26], ash: [.04, .55, .3], stone: [.42, .25, .38] }[m.biome] || [.27, .55, .32];
   const gg = new THREE.ConeGeometry(.09, .5, 4); gg.translate(0, .25, 0);
-  buildInstanced(grass, gg, swayMaterial(0xffffff, .14), it => new THREE.Color().setHSL(gcol[0] + it.h * .05, gcol[1], gcol[2] + it.h * .12));
+  const gm = buildInstanced(grass, gg, swayMaterial(0xffffff, .14), it => new THREE.Color().setHSL(gcol[0] + it.h * .05, gcol[1], gcol[2] + it.h * .12));
+  if (gm) gm.castShadow = false; // miles de briznas en el mapa de sombras costaban mucho y apenas se veían
   buildInstanced(bould, new THREE.DodecahedronGeometry(.42, 0), phong(0xffffff), () => m.biome === 'ash' ? '#3e3432' : '#8a8a86');
   const cg = new THREE.BoxGeometry(1, 1.4, 1);
   buildInstanced(cliffs, cg, phong(0xffffff), (it, i) => new THREE.Color(BIOMES[m.biome] ? BIOMES[m.biome].C : '#666').multiplyScalar(.9 + (i % 3) * .07));
@@ -372,6 +373,8 @@ function cloneRigged(src) {
   c.traverse(o => { if (o.isBone) bones[o.name] = o; });
   c.traverse(o => {
     if (!o.isMesh) return;
+    o.userData.sharedGeo = true; // la geometría es la del modelo original: no liberarla al cambiar de mapa
+    if (o.material.map) o.material.map._keep = true;
     if (!mats.has(o.material)) mats.set(o.material, o.material.clone());
     o.material = mats.get(o.material);
     if (o.isSkinnedMesh) {
@@ -518,7 +521,10 @@ function emoteMesh(ch) {
 /* ---------- carga de mapa ---------- */
 function disposeScene(sc) {
   if (!sc) return;
-  sc.traverse(o => { if (o.geometry) o.geometry.dispose(); if (o.material) { (Array.isArray(o.material) ? o.material : [o.material]).forEach(m => { if (m.map && !m.map._keep && !Object.values(_pt).includes(m.map) && !Object.values(_mt).includes(m.map) && m.map !== WD.waterTex && m.map !== WD.lavaTex) m.map.dispose(); m.dispose(); }); } });
+  if (sc.background && sc.background.isTexture) sc.background.dispose();
+  // texturas compartidas que se reutilizan entre mapas (no se liberan)
+  const keep = new Set([...Object.values(_pt), ...Object.values(_mt), ...Object.values(_dt), WD.waterTex, WD.lavaTex]);
+  sc.traverse(o => { if (o.geometry && o.geometry !== SHADOW_GEO && !o.userData.sharedGeo) o.geometry.dispose(); if (o.material) { (Array.isArray(o.material) ? o.material : [o.material]).forEach(m => { if (m.map && !m.map._keep && !keep.has(m.map)) m.map.dispose(); m.dispose(); }); } });
 }
 function buildWorld(id) {
   // el modelo 3D del jugador se reutiliza entre mapas: se saca antes de liberar la escena
@@ -531,7 +537,7 @@ function buildWorld(id) {
   if (m.interior) S.fog = new THREE.Fog(0x000000, 14, 30);
   WD.hemi = new THREE.HemisphereLight(0xffffff, m.biome === 'ash' ? 0x5a2010 : 0x6a8a50, m.interior ? .75 : .6); S.add(WD.hemi);
   WD.sun = new THREE.DirectionalLight(m.sun || 0xfff0d0, m.sunI || (m.interior ? .45 : .8));
-  WD.sun.castShadow = !!OPT.shadows; WD.sun.shadow.mapSize.set(2048, 2048);
+  WD.sun.castShadow = !!OPT.shadows; WD.sun.shadow.mapSize.set(1024, 1024);
   Object.assign(WD.sun.shadow.camera, { left: -16, right: 16, top: 16, bottom: -16, near: 1, far: 50 }); WD.sun.shadow.bias = -.0015; WD.sun.shadow.normalBias = .02;
   S.add(WD.sun, WD.sun.target);
   const real = typeof riIs === 'function' && riIs(m), domoR = typeof domoIs === 'function' && domoIs(m);
@@ -583,8 +589,8 @@ function buildWorld(id) {
   P.ch = makeChar('player'); attachPlayerModel(P.ch); P.follower = makeFollower();
   // clima
   WD.weather = (OPT.particles && m.weather) ? makeWeather(m.weather, S) : null;
-  if (m.weather2 && OPT.particles) WD.weather2 = makeWeather(m.weather2, S); else WD.weather2 = null;
-  if (id === 'bosque' && OPT.particles) WD.weather2 = makeWeather('fireflies', S);
+  const w2 = id === 'bosque' ? 'fireflies' : m.weather2; // en el bosque, luciérnagas en lugar del segundo clima (antes se creaban los dos)
+  WD.weather2 = (w2 && OPT.particles) ? makeWeather(w2, S) : null;
   WD.cam.fov = m.interior ? 40 : 36; WD.cam.updateProjectionMatrix();
 }
 // Llegada desde las nubes: la cámara empieza muy alta y baja hasta su sitio (WD.intro = { d } en segundos)
@@ -597,6 +603,10 @@ function introCamera(off) {
   WD.cam.position.set(WD.camT.x + off[0], off[1] * (1 + 4 * k), WD.camT.z + off[2] * (1 + 1.6 * k));
   fog.near = I.near + 45 * k; fog.far = I.far + 60 * k; // que la niebla no tape el mapa desde arriba
   if (I.t >= I.d) WD.intro = null;
+}
+// Precompila los shaders de toda la escena: evita los tirones la primera vez que algo entra en pantalla
+function warmShaders() {
+  try { WD.camT.set(G.x, 0, G.y); renderer.compile(WD.scene, WD.cam); } catch (e) { console.warn('warmShaders', e); }
 }
 function rebuildWorldShadows() { if (WD.sun) WD.sun.castShadow = !!OPT.shadows; }
 
@@ -612,6 +622,7 @@ async function loadMap(id, x, y, dir, o = {}) {
   const prev = WD.map && WD.map.id;
   if (!o.noFade) await fade(1, 250);
   buildWorld(id); G.map = id; G.x = x; G.y = y; G.dir = dir || G.dir; placePlayer();
+  warmShaders(); // compila todos los materiales ahora (con la pantalla en negro) y no al aparecer en cámara
   if (mode !== 'title') playMusic(MAPS[id].music);
   if (!o.noFade) await fade(0, 250);
   if (prev !== id && !o.silent && mode === 'world') areaBanner(MAPS[id].name, MAPS[id].sub);
@@ -706,7 +717,7 @@ async function interactObj(o) {
       if (G.flags[k]) { await say('El cristal ha perdido su brillo.'); break; }
       await say(o.lore); await say('¿Tocar el cristal?', { nowait: true });
       if (!await yesno()) break;
-      G.flags[k] = 1; sfx('item'); o.crystal.material.color.setHex(0x667788); o.crystal.material.emissive.setHex(0x111111); if (o.light) o.light.visible = false;
+      G.flags[k] = 1; sfx('item'); o.crystal.material.color.setHex(0x667788); o.crystal.material.emissive.setHex(0x111111); if (o.light) o.light.intensity = 0; // apagar sin quitarla: cambiar el nº de luces recompila todos los shaders
       G.bag[o.item] = (G.bag[o.item] || 0) + o.n;
       await say(`¡El cristal se rompe y libera ${o.n > 1 ? o.n + ' x ' : ''}${ITEMS[o.item].n}!`); break;
     }
@@ -803,6 +814,12 @@ function updateWorld(dt, T) {
   if (m.storm && mode !== 'title') {
     WD.flash = Math.max(0, WD.flash - dt * 3);
     if (Math.random() < dt * .12) { WD.flash = 1; setTimeout(() => sfx('thunder'), 300 + Math.random() * 600); }
-    WD.hemi.intensity = .55 + WD.flash * 1.4; $('#flash').style.opacity = WD.flash * .5;
-  } else $('#flash').style.opacity = 0;
+    WD.hemi.intensity = .55 + WD.flash * 1.4; setFlash(WD.flash * .5);
+  } else setFlash(0);
+}
+// Opacidad del destello de tormenta: solo se toca el DOM cuando cambia
+let _flashEl = null, _flashOp = -1;
+function setFlash(op) {
+  if (op === _flashOp) return; _flashOp = op;
+  (_flashEl || (_flashEl = $('#flash'))).style.opacity = op;
 }
