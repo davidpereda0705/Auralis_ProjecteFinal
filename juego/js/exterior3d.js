@@ -75,7 +75,7 @@ function exGroundTex(m) {
   const orig = paintGround(m), od = orig.getContext('2d').getImageData(0, 0, orig.width, orig.height).data, ow = orig.width;
   const C = k => riRGB(B[k] || B['.']);
   const cGrass = C('.'), cGrass2 = C(','), cTall = C('G'), cPath = C('P'), cEdge = riRGB(B.pathEdge), cSand = C('S'), cCliff = C('C');
-  const cDry = riRGB(m.biome === 'forest' ? '#8aa040' : '#b8c066'), cShallow = riRGB('#c8b48a'), cDeep = riRGB(m.biome === 'stone' ? '#1a2e44' : '#163e5e');
+  const cDry = riRGB(m.biome === 'forest' ? '#8aa040' : '#b8c066'), cShallow = riRGB('#c8b48a'), cDeep = riRGB(typeof agBuild === 'function' ? (m.biome === 'stone' ? '#4a4c4a' : '#4a5038') : m.biome === 'stone' ? '#1a2e44' : '#163e5e');
   const nBig = riFbm(m.id.length * 7 + 3, Math.max(2, m.w / 3 | 0), Math.max(2, m.h / 3 | 0), 4), nMid = riFbm(41, m.w, m.h, 3), nFine = riFbm(43, m.w * 3, m.h * 3, 2);
   const foam = new Uint8ClampedArray(CW * CH * 4);
   const cv = riPix(CW, CH, (px, py, o) => {
@@ -213,6 +213,7 @@ function exGround(m) {
   // suelo de fuera del mapa
   const ot = exOuterTex(m), o = new THREE.Mesh(new THREE.PlaneGeometry(m.w + 70, m.h + 70), exStd({ map: ot.map, bumpMap: ot.bump, bumpScale: .015, roughness: .95, envMapIntensity: .2 }));
   o.rotation.x = -PI / 2; o.position.set(m.w / 2 - .5, -.03, m.h / 2 - .5); o.receiveShadow = true; S.add(o);
+  if (typeof agBuild === 'function') { agBuild(m, T); exDetail(m, T.X); return; } // agua3d.js
   // mar (Veloria): filas inferiores completamente de agua
   let seaZ;
   for (let y = 0; y < m.h; y++) if (m.grid[y].every(t => t === 'W')) { seaZ = y - .5; break; }
@@ -507,15 +508,16 @@ function exFountain(o, g) {
   for (let i = 0; i < 8; i++) { const a = i / 8 * PI * 2 + PI / 8; riPut(g, riRBox(.07 * s, .3 * s, .05 * s, .01), stone, Math.cos(a) * .985 * s, .2 * s, Math.sin(a) * .985 * s, -a + PI / 2); }
   const coins = new THREE.InstancedMesh(new THREE.CylinderGeometry(.025 * s, .025 * s, .006, 10), gold, 12), d = new THREE.Object3D();
   for (let i = 0; i < 12; i++) { const a = exH(i, 1) * PI * 2, r = (.35 + exH(i, 2) * .45) * s; d.position.set(Math.cos(a) * r, .125 * s, Math.sin(a) * r); d.rotation.set((exH(i, 3) - .5) * .4, 0, (exH(i, 4) - .5) * .4); d.updateMatrix(); coins.setMatrixAt(i, d.matrix); } g.add(coins);
-  const wD = EX.waterD || (EX.waterD = Object.assign(exWaterMat().clone(), { side: THREE.DoubleSide }));
+  const WM = typeof agPoolMat === 'function' ? agPoolMat() : null; // agua3d.js
+  const wD = WM || EX.waterD || (EX.waterD = Object.assign(exWaterMat().clone(), { side: THREE.DoubleSide }));
   const w1 = riPut(g, L([[0, 0], [.87, 0]], 8), wD, 0, .36 * s, 0, 0, false); w1.rotation.y = PI / 8; w1.receiveShadow = true;
   // pila central de dos tazas
   riPut(g, L([[0, 0], [.26, 0], [.26, .06], [.2, .1], [.15, .14], [.13, .5], [.17, .56], [.12, .62], [0, .62]], 24), stone, 0, .12 * s, 0);
   riPut(g, L([[0, 0], [.08, 0], [.3, .08], [.46, .16], [.49, .21], [.45, .22], [.3, .15], [0, .13]], 32), stone, 0, .72 * s, 0);
-  const w2 = riPut(g, new THREE.CircleGeometry(.43 * s, 24), exWaterMat(), 0, .925 * s, 0, 0, false); w2.rotation.x = -PI / 2;
+  const w2 = riPut(g, new THREE.CircleGeometry(.43 * s, 24), WM || exWaterMat(), 0, .925 * s, 0, 0, false); w2.rotation.x = -PI / 2;
   riPut(g, L([[0, 0], [.09, 0], [.065, .3], [.1, .34], [0, .34]], 16), stone, 0, .86 * s, 0);
   riPut(g, L([[0, 0], [.05, 0], [.17, .05], [.26, .1], [.28, .13], [.25, .14], [.16, .09], [0, .08]], 24), stone, 0, 1.18 * s, 0);
-  const w3 = riPut(g, new THREE.CircleGeometry(.24 * s, 20), exWaterMat(), 0, 1.3 * s, 0, 0, false); w3.rotation.x = -PI / 2;
+  const w3 = riPut(g, new THREE.CircleGeometry(.24 * s, 20), WM || exWaterMat(), 0, 1.3 * s, 0, 0, false); w3.rotation.x = -PI / 2;
   // cristal de aura en lo alto
   const cr = riPut(g, new THREE.OctahedronGeometry(.1 * s, 0), riMat('EXcrys', () => exStd({ color: 0xc8b8ff, emissive: 0x6a4ad8, roughness: .05, metalness: .2, envMapIntensity: 2 })), 0, 1.5 * s, 0, 0, false);
   const halo = new THREE.Sprite(new THREE.SpriteMaterial({ map: riHaloTex(), color: 0xb8a0ff, transparent: true, opacity: .5, blending: THREE.AdditiveBlending, depthWrite: false })); halo.scale.set(.6 * s, .6 * s, 1); halo.position.y = 1.5 * s; g.add(halo);

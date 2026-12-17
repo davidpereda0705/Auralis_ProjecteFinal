@@ -241,6 +241,7 @@ function buildObject(o) {
   if (typeof riIs === 'function' && riIs(WD.map) && furnishReal(o, g)) { if (o.type !== 'rug' && o.type !== 'item' && o.block === undefined) o.block = true; return; }
   if (typeof domoIs === 'function' && domoIs(WD.map) && furnishDomo(o, g)) { if (o.block === undefined) o.block = true; return; }
   if (typeof exObj === 'function' && exObj(o, g)) return; // exterior3d.js
+  if (typeof exObj === 'function' && exObj(o, g)) return; // exterior3d.js
   switch (o.type) {
     case 'sign': A(box(.08, .55, .08, 0x7a5232), 0, .27, 0); A(box(.75, .46, .08, 0xc89a5a), 0, .64, 0); A(box(.6, .3, .02, 0xe8c890), 0, .64, .05, false); break;
     case 'fountain': {
