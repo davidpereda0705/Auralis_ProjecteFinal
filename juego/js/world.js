@@ -123,9 +123,9 @@ function buildTerrainBits(m) {
   const domoR = typeof domoIs === 'function' && domoIs(m); // el Domo realista pone sus propios muros, rocas y estanques (domo3d.js)
   const ex = typeof exOn === 'function' && exOn(m); // exterior3d.js: hierba, agua y puentes propios
   for (let y = 0; y < m.h; y++) for (let x = 0; x < m.w; x++) {
-    const t = m.grid[y][x];
+    let t = m.grid[y][x];
     if (ex && (t === 'G' || t === 'W' || t === 'B')) continue;
-    const t = domoR && (m.grid[y][x] === 'r' || m.grid[y][x] === 'W' || m.grid[y][x] === '#') ? '' : m.grid[y][x];
+    if (domoR && (t === 'r' || t === 'W' || t === '#')) t = '';
     if (t === 'G') for (let i = 0; i < 9; i++) grass.push({ x: x + (r() - .5) * .9, z: y + (r() - .5) * .9, rx: (r() - .5) * .4, ry: r() * 6, rz: (r() - .5) * .4, s: .75 + r() * .55, h: r() });
     if (t === 'r') bould.push({ x: x + (r() - .5) * .1, z: y, y: .3, ry: r() * 6, s: .8 + r() * .3 });
     if (t === 'C') cliffs.push({ x, z: y, y: .7, s: 1, sy: 1 + r() * .35, ry: 0 });
@@ -240,7 +240,6 @@ function buildObject(o) {
   // interiores realistas (interiores3d.js)
   if (typeof riIs === 'function' && riIs(WD.map) && furnishReal(o, g)) { if (o.type !== 'rug' && o.type !== 'item' && o.block === undefined) o.block = true; return; }
   if (typeof domoIs === 'function' && domoIs(WD.map) && furnishDomo(o, g)) { if (o.block === undefined) o.block = true; return; }
-  if (typeof exObj === 'function' && exObj(o, g)) return; // exterior3d.js
   if (typeof exObj === 'function' && exObj(o, g)) return; // exterior3d.js
   switch (o.type) {
     case 'sign': A(box(.08, .55, .08, 0x7a5232), 0, .27, 0); A(box(.75, .46, .08, 0xc89a5a), 0, .64, 0); A(box(.6, .3, .02, 0xe8c890), 0, .64, .05, false); break;
