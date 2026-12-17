@@ -224,6 +224,13 @@ defMap('domo', { name: 'EL DOMO', sub: 'Arena de las seis pruebas', w: 31, h: 29
   DOMO_ZONES.forEach((z, i) => a.obj({ type: 'statue', x: z.x + 3, y: z.y + 1, mon: statues[i], text: `Una estatua dedicada a ${SPECIES[statues[i]].n}, símbolo del elemento ${z.t.toUpperCase()}.` }));
   DOMO_ZONES.forEach(z => a.npc({ id: 'g_' + z.g, x: z.x + 3, y: z.y + 3, look: z.g, dir: 'down', guardian: z.t }));
   a.npc({ id: 'master', x: 15, y: 11, look: 'master', dir: 'down', master: 1 });
+  // mobiliario: trono, gradas, bancos, recepción y macetas de la entrada
+  a.obj({ type: 'throne', x: 15, y: 10, text: 'El trono del Maestro del Domo. La piedra está tibia, como si guardara su aura.' });
+  a.obj({ type: 'stands', x: 11, y: 1, w: 9, h: 3, text: 'Las gradas del Domo. En los grandes combates no cabe ni un alfiler.' });
+  a.obj({ type: 'bench', x: 10, y: 21, w: 3, text: 'Un banco para descansar entre combate y combate.' });
+  a.obj({ type: 'bench', x: 18, y: 21, w: 3, text: 'Un banco para descansar entre combate y combate.' });
+  a.obj({ type: 'counter', x: 13, y: 24, h: 3, proxy: 'd_recep' });
+  a.obj({ type: 'plant', x: 12, y: 27 }); a.obj({ type: 'plant', x: 18, y: 27 });
   a.npc({ id: 'd_recep', x: 12, y: 25, look: 'clerk', dir: 'right', talk: () => [
     'RECEPCIONISTA: ¡Bienvenido al Domo! Seis Guardianes custodian sus zonas, uno por cada elemento.',
     `RECEPCIONISTA: Has conseguido ${Object.keys(G.emblems).length} de 6 emblemas. ${Object.keys(G.emblems).length >= 6 ? '¡La barrera del centro se ha disuelto! El Maestro te espera.' : 'Cuando tengas los seis, la barrera de aura del centro se abrirá.'}`,
