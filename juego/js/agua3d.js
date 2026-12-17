@@ -197,7 +197,8 @@ AG.reflU = { value: null };
 function agReflect(renderer, scene, camera) {
   if (AG.busy || !AG.rt || camera !== WD.cam || renderer.info.render.frame === AG.frame) return;
   AG.frame = renderer.info.render.frame;
-  const sz = renderer.getDrawingBufferSize(new THREE.Vector2()), w = Math.max(64, sz.x * .5 | 0), h = Math.max(64, sz.y * .5 | 0);
+  // el reflejo se dibuja a un tercio de resolución (antes a la mitad): el agua lo distorsiona y no se nota
+  const sz = renderer.getDrawingBufferSize(AG.sz || (AG.sz = new THREE.Vector2())), w = Math.max(64, sz.x * .34 | 0), h = Math.max(64, sz.y * .34 | 0);
   if (AG.rt.width !== w || AG.rt.height !== h) AG.rt.setSize(w, h);
   const N = new THREE.Vector3(0, 1, 0), P0 = new THREE.Vector3(camera.position.x, AG.level, camera.position.z);
   const camPos = new THREE.Vector3().setFromMatrixPosition(camera.matrixWorld);

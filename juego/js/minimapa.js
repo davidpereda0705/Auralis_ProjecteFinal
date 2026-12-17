@@ -236,8 +236,10 @@ function mmInit() {
   requestAnimationFrame(mmTick);
 }
 function mmCanOpen() { return mode === 'world' && !busy && !keyHandler && !P.move && !!WD.map; }
-function mmTick() {
+function mmTick(now) {
   requestAnimationFrame(mmTick);
+  // el minimapa no necesita 60 FPS: se redibuja como mucho 20 veces por segundo
+  if (now - (MM.lastT || 0) < 50) return; MM.lastT = now;
   const m = WD.map, show = OPT.minimap && mode === 'world' && m && P.ch && !MM.open && $('#title').classList.contains('hidden');
   MM.el.classList.toggle('hidden', !show);
   if (!m || mode !== 'world') return;

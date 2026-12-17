@@ -934,7 +934,7 @@ const RI_FURN = {
     const ball = makeAuraball(.95); ball.position.y = .92; g.add(ball); o.ball = ball;
     if (G.starter) ball.visible = false;
     const l = new THREE.PointLight(0x58e0d0, .35, 1.8, 2); l.position.y = .95; g.add(l);
-    WD.dyn.push(t => { ball.rotation.y = t + o.x; holo.scale.setScalar(1 + Math.sin(t * 2 + o.x) * .1); holo.position.y = .74 + (Math.sin(t * 1.5 + o.x) * .5 + .5) * .3; l.visible = ball.visible; });
+    WD.dyn.push(t => { ball.rotation.y = t + o.x; holo.scale.setScalar(1 + Math.sin(t * 2 + o.x) * .1); holo.position.y = .74 + (Math.sin(t * 1.5 + o.x) * .5 + .5) * .3; l.intensity = ball.visible ? .35 : 0; }); // intensidad, no visible: no recompila shaders
   },
   healer(o, g) {
     const z0 = -.15, wh = mCeramic('#f6f2fc'), lav = mPaint('#c8b0f0', .35), gold = mMetal('#c8a860', .28);

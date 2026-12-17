@@ -40,10 +40,22 @@ const renderer = new THREE.WebGLRenderer({ canvas: $('#c'), antialias: true, pow
 renderer.shadowMap.enabled = true; renderer.shadowMap.type = THREE.PCFSoftShadowMap;
 const TIMEU = { value: 0 };
 const cameras = [];
+// Resolución adaptativa: si el juego baja de ~45 FPS se reduce la resolución interna poco a poco (y se sube si sobra)
+const RS = { scale: 1, min: .6, acc: 0, n: 0, cool: 0 };
+function rsTick(ms) {
+  if (RS.cool > 0) { RS.cool -= ms; RS.acc = RS.n = 0; return; }
+  RS.acc += ms; RS.n++;
+  if (RS.n < 45) return;
+  const avg = RS.acc / RS.n; RS.acc = 0; RS.n = 0;
+  let s = RS.scale;
+  if (avg > 22 && s > RS.min) s = Math.max(RS.min, s - .1);
+  else if (avg < 13 && s < 1) s = Math.min(1, s + .05);
+  if (s !== RS.scale) { RS.scale = s; RS.cool = 1500; resize(); }
+}
 function resize() {
-  const w = innerWidth, h = innerHeight, dpr = Math.min(devicePixelRatio || 1, 2);
+  const w = innerWidth, h = innerHeight, dpr = Math.min(devicePixelRatio || 1, 1.5);
   const px = PIXEL_MODES[OPT.pixel].px;
-  renderer.setPixelRatio(px === 1 ? dpr : 1);
+  renderer.setPixelRatio((px === 1 ? dpr : 1) * RS.scale);
   renderer.setSize(Math.ceil(w / (px === 1 ? 1 : px)), Math.ceil(h / (px === 1 ? 1 : px)), false);
   $('#c').style.imageRendering = px === 1 ? 'auto' : 'pixelated';
   cameras.forEach(c => { c.aspect = w / h; c.updateProjectionMatrix(); });

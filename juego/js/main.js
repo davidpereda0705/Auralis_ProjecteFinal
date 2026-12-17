@@ -439,7 +439,9 @@ worldPress = k => {
 let last = performance.now(), TT = 0;
 function loop(now) {
   requestAnimationFrame(loop);
-  const dt = Math.min(.05, (now - last) / 1000); last = now; TT += dt; TIMEU.value = TT;
+  const raw = now - last;
+  const dt = Math.min(.05, raw / 1000); last = now; TT += dt; TIMEU.value = TT;
+  if (raw > 0 && raw < 100) rsTick(raw); // los cortes largos (cambio de mapa, pestaña oculta) no cuentan
   if (mode === 'world' && !busy) G.time = (G.time || 0) + dt;
   if (mode === 'battle') { updateBattle(dt, TT); renderer.render(BS.scene, BS.cam); }
   else if (WD.scene) { updateWorld(dt, TT); renderer.render(WD.scene, WD.cam); }
