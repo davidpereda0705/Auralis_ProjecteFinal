@@ -121,7 +121,10 @@ function buildTrees(m) {
 function buildTerrainBits(m) {
   const r = mulberry(99 + m.w), grass = [], bould = [], cliffs = [], water = [], lava = [], bridge = [], walls = [], wind = [];
   const domoR = typeof domoIs === 'function' && domoIs(m); // el Domo realista pone sus propios muros, rocas y estanques (domo3d.js)
+  const ex = typeof exOn === 'function' && exOn(m); // exterior3d.js: hierba, agua y puentes propios
   for (let y = 0; y < m.h; y++) for (let x = 0; x < m.w; x++) {
+    const t = m.grid[y][x];
+    if (ex && (t === 'G' || t === 'W' || t === 'B')) continue;
     const t = domoR && (m.grid[y][x] === 'r' || m.grid[y][x] === 'W' || m.grid[y][x] === '#') ? '' : m.grid[y][x];
     if (t === 'G') for (let i = 0; i < 9; i++) grass.push({ x: x + (r() - .5) * .9, z: y + (r() - .5) * .9, rx: (r() - .5) * .4, ry: r() * 6, rz: (r() - .5) * .4, s: .75 + r() * .55, h: r() });
     if (t === 'r') bould.push({ x: x + (r() - .5) * .1, z: y, y: .3, ry: r() * 6, s: .8 + r() * .3 });
@@ -237,6 +240,7 @@ function buildObject(o) {
   // interiores realistas (interiores3d.js)
   if (typeof riIs === 'function' && riIs(WD.map) && furnishReal(o, g)) { if (o.type !== 'rug' && o.type !== 'item' && o.block === undefined) o.block = true; return; }
   if (typeof domoIs === 'function' && domoIs(WD.map) && furnishDomo(o, g)) { if (o.block === undefined) o.block = true; return; }
+  if (typeof exObj === 'function' && exObj(o, g)) return; // exterior3d.js
   switch (o.type) {
     case 'sign': A(box(.08, .55, .08, 0x7a5232), 0, .27, 0); A(box(.75, .46, .08, 0xc89a5a), 0, .64, 0); A(box(.6, .3, .02, 0xe8c890), 0, .64, .05, false); break;
     case 'fountain': {
@@ -535,12 +539,15 @@ function buildWorld(id) {
   if (real) { riLights(m); buildRealInterior(m); }
   else if (domoR) { domoLights(m); buildDomoReal(m); } // El Domo realista (domo3d.js)
   // suelo
+  else if (typeof exOn === 'function' && exOn(m)) exGround(m); // exterior3d.js
   else { const gm = new THREE.Mesh(new THREE.PlaneGeometry(m.w, m.h), new THREE.MeshLambertMaterial({ map: tex(paintGround(m)) }));
   gm.rotation.x = -PI / 2; gm.position.set(m.w / 2 - .5, 0, m.h / 2 - .5); gm.receiveShadow = true; S.add(gm); }
-  if (!m.interior) { const o = new THREE.Mesh(new THREE.PlaneGeometry(m.w + 70, m.h + 70), new THREE.MeshLambertMaterial({ color: (BIOMES[m.biome] || BIOMES.grass).T })); o.rotation.x = -PI / 2; o.position.set(m.w / 2 - .5, -.03, m.h / 2 - .5); o.receiveShadow = true; S.add(o); }
+  const exReal = typeof exOn === 'function' && exOn(m);
+  if (!m.interior && !exReal) { const o = new THREE.Mesh(new THREE.PlaneGeometry(m.w + 70, m.h + 70), new THREE.MeshLambertMaterial({ color: (BIOMES[m.biome] || BIOMES.grass).T })); o.rotation.x = -PI / 2; o.position.set(m.w / 2 - .5, -.03, m.h / 2 - .5); o.receiveShadow = true; S.add(o); }
   // mar alrededor de Veloria
-  if (id === 'veloria') { const sea = new THREE.Mesh(new THREE.PlaneGeometry(90, 30), new THREE.MeshPhongMaterial({ color: 0x2a6ab8, shininess: 80, transparent: true, opacity: .9 })); sea.rotation.x = -PI / 2; sea.position.set(m.w / 2, -.07, m.h + 13); S.add(sea); }
-  buildTrees(m); buildTerrainBits(m);
+  if (id === 'veloria' && !exReal) { const sea = new THREE.Mesh(new THREE.PlaneGeometry(90, 30), new THREE.MeshPhongMaterial({ color: 0x2a6ab8, shininess: 80, transparent: true, opacity: .9 })); sea.rotation.x = -PI / 2; sea.position.set(m.w / 2, -.07, m.h + 13); S.add(sea); }
+  if (exReal) { exTrees(m); exBridges(m); } else buildTrees(m);
+  buildTerrainBits(m);
   m.buildings.forEach(buildBuilding);
   m.objs.forEach(o0 => { const o = Object.assign({}, o0); WD.objs.push(o); buildObject(o); });
   if (real || domoR) finishRealInterior(m);
