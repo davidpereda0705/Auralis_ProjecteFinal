@@ -7,7 +7,7 @@ const held = {}; let lastDir = null;
 const DIRS = { up: [0, -1], down: [0, 1], left: [-1, 0], right: [1, 0] };
 const OPP = { up: 'down', down: 'up', left: 'right', right: 'left' };
 const KEYMAP = { ArrowUp: 'up', KeyW: 'up', ArrowDown: 'down', KeyS: 'down', ArrowLeft: 'left', KeyA: 'left', ArrowRight: 'right', KeyD: 'right',
-  KeyZ: 'a', Space: 'a', KeyJ: 'a', KeyX: 'b', Backspace: 'b', Escape: 'b', KeyK: 'b', Enter: 'start', KeyM: 'start', ShiftLeft: 'run', ShiftRight: 'run' };
+  KeyZ: 'a', Space: 'a', KeyJ: 'a', KeyX: 'b', Backspace: 'b', Escape: 'b', KeyK: 'b', Enter: 'start', KeyM: 'start', ShiftLeft: 'run', ShiftRight: 'run', KeyN: 'map', Tab: 'map' };
 let worldPress = null; // lo define main.js
 function press(k, repeat) {
   ensureAudio();
